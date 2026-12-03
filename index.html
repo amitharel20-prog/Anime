@@ -532,8 +532,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=125"></script>
-<script src="i18n-en.js?v=125"></script>
+<script src="he-names.js?v=126"></script>
+<script src="i18n-en.js?v=126"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -559,7 +559,7 @@ function load(){
 let db = load();
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 125;
+const APP_VERSION = 126;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -775,12 +775,20 @@ function watchedCount(e){ return Object.values(e.eps||{}).filter(x=>x.w).length;
 
 /* ---------- AniList ---------- */
 const MEDIA_FIELDS = `id idMal isAdult title{romaji english native} synonyms coverImage{extraLarge large medium} episodes format status seasonYear startDate{year month day} averageScore genres duration nextAiringEpisode{episode airingAt}`;
-async function anilist(query, variables, tries=3){
+// AniList מגביל כמה בקשות אפשר בדקה. בקשות של רקע (טעינה מראש, עדכונים) מחכות בתור ולא מתחרות במה שאתה פותח עכשיו.
+let alFg=0, alCool=0, alLastBg=0;
+async function anilist(query, variables, tries=3, bg=false){
   for(let i=0;i<tries;i++){
-    const r = await fetch("https://graphql.anilist.co",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({query,variables})});
-    if(r.status===429){ const wait=Math.min(15,(+r.headers.get("Retry-After")||5))*1000; await sleep(wait); continue; }
-    const j = await r.json();
-    if(j.errors){ throw new Error(j.errors[0].message); }
+    if(bg){ while(alFg>0 || Date.now()<alCool || Date.now()-alLastBg<2500) await sleep(400); alLastBg=Date.now(); }
+    else if(Date.now()<alCool) await sleep(Math.min(alCool-Date.now(), 8000));
+    let r;
+    if(!bg) alFg++;
+    try{ r = await fetch("https://graphql.anilist.co",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({query,variables})}); }
+    finally{ if(!bg) alFg--; }
+    if(r.status===429){ const wait=Math.min(30,(+r.headers.get("Retry-After")||8))*1000; alCool=Date.now()+wait; await sleep(bg?wait:Math.min(wait,8000)); continue; }
+    let j=null; try{ j = await r.json(); }catch(e){}
+    if(j && j.errors){ throw new Error(j.errors[0].message); }
+    if(!j || !j.data){ if(i<tries-1){ await sleep(1500); continue; } throw new Error("AniList לא ענה כמו שצריך. נסה שוב."); }
     return j.data;
   }
   throw new Error("AniList עמוס כרגע. נסה שוב בעוד דקה.");
@@ -1534,7 +1542,7 @@ async function loadPushLog(){
     const done=db.meta.annAdded||(db.meta.annAdded={});
     const ids=[...new Set((rows||[]).filter(r=>/^ann:/.test(r.key||"")).map(r=>r.anime_id))].filter(id=>id && !done[id] && !(db.items[id]&&db.items[id].status) && !db.meta.deleted[id]);
     if(ids.length){
-      const d=await anilist(`query($i:[Int]){Page(perPage:50){media(id_in:$i,type:ANIME){${MEDIA_FIELDS}}}}`,{i:ids},2);
+      const d=await anilist(`query($i:[Int]){Page(perPage:50){media(id_in:$i,type:ANIME){${MEDIA_FIELDS}}}}`,{i:ids},2,true);
       const got=[];
       for(const m of (d.Page.media||[])){ const it=db.items[m.id] || (db.items[m.id]=entryFromMedia(m)); if(!it.status){ it.status="plan"; it.updated=Date.now(); got.push(it); } done[m.id]=Date.now(); }
       save();
@@ -1585,7 +1593,7 @@ async function refreshFromAniList(){
     const before = {}; need.forEach(e=>before[e.id]=aired(e));
     for(let i=0;i<need.length;i+=50){
       const ids = need.slice(i,i+50).map(e=>e.id);
-      const d = await anilist(`query($ids:[Int]){Page(perPage:50){media(id_in:$ids,type:ANIME){id episodes status duration genres coverImage{large medium} title{english romaji} synonyms startDate{year month day} nextAiringEpisode{episode airingAt} relations{edges{relationType node{id type}}}}}}`,{ids});
+      const d = await anilist(`query($ids:[Int]){Page(perPage:50){media(id_in:$ids,type:ANIME){id episodes status duration genres coverImage{large medium} title{english romaji} synonyms startDate{year month day} nextAiringEpisode{episode airingAt} relations{edges{relationType node{id type}}}}}}`,{ids},3,true);
       for(const m of d.Page.media){
         const e = db.items[m.id]; if(!e) continue;
         if(!e.cover && m.coverImage) e.cover = m.coverImage.large||m.coverImage.medium;
@@ -1904,8 +1912,8 @@ async function renderHome(){
   const sec = [["season",`העונה הנוכחית <small class="railsub">${SEASON_MONTHS[cs.s]} ${cs.y}</small>`,"season"],["trending","חם עכשיו","trending"],["top","המדורגים ביותר","top"],["popular","הכי פופולריים","popular"],["upcoming","בקרוב","upcoming"]];
   const paint = ()=>{
     view.innerHTML = mineRail + (Object.keys(db.items).length?"":`<div class="msg">ברוך הבא! לוחצים על <b>+</b> על פוסטר כדי להוסיף אנימה לאחת הרשימות.</div>`) +
-      sec.map(([k,t,more])=>rail(t,k,homeData?homeData[k].media.map(posterCard).join(""):sk,more)).join("");
-    const all = homeData ? sec.flatMap(([k])=>homeData[k].media) : [];
+      sec.map(([k,t,more])=>rail(t,k,homeData?((homeData[k]&&homeData[k].media)||[]).map(posterCard).join(""):sk,more)).join("");
+    const all = homeData ? sec.flatMap(([k])=>(homeData[k]&&homeData[k].media)||[]) : [];
     bindRows(view,"home",all);
     view.querySelectorAll("[data-more]").forEach(b=>b.onclick=()=>{
       const k=b.dataset.more;
@@ -2306,16 +2314,16 @@ function saveFull(id, m){
   ids.slice(25).forEach(k=>delete fullStore[k]);
   try{ localStorage.setItem(FULL_KEY, JSON.stringify(fullStore)); }catch(e){ fullStore={}; try{ localStorage.removeItem(FULL_KEY); }catch(_){} }
 }
-function fetchFull(id){
+function fetchFull(id, bg){
   if(fullInflight[id]) return fullInflight[id];
-  const p = anilist(`query($id:Int){Media(id:$id){${MEDIA_FIELDS} description(asHtml:false) airingSchedule(perPage:150){nodes{episode airingAt}} bannerImage season studios(isMain:true){nodes{id name}} externalLinks{site url type color icon isDisabled} recommendations(sort:[RATING_DESC,ID],perPage:15){nodes{rating mediaRecommendation{${MEDIA_FIELDS}}}} characters(sort:[ROLE,RELEVANCE,ID],perPage:12){edges{role node{id name{full native} image{large medium}} voiceActors(language:JAPANESE,sort:[RELEVANCE,ID]){name{full native}}}} trailer{id site} streamingEpisodes{title} relations{edges{relationType node{id type format title{romaji english} coverImage{large medium} seasonYear}}}}}`,{id}).then(d=>{ cacheMedia[id+"full"]=d.Media; saveFull(id,d.Media); return d.Media; })
+  const p = anilist(`query($id:Int){Media(id:$id){${MEDIA_FIELDS} description(asHtml:false) airingSchedule(perPage:150){nodes{episode airingAt}} bannerImage season studios(isMain:true){nodes{id name}} externalLinks{site url type color icon isDisabled} recommendations(sort:[RATING_DESC,ID],perPage:15){nodes{rating mediaRecommendation{${MEDIA_FIELDS}}}} characters(sort:[ROLE,RELEVANCE,ID],perPage:12){edges{role node{id name{full native} image{large medium}} voiceActors(language:JAPANESE,sort:[RELEVANCE,ID]){name{full native}}}} trailer{id site} streamingEpisodes{title} relations{edges{relationType node{id type format title{romaji english} coverImage{large medium} seasonYear}}}}}`,{id},3,!!bg).then(d=>{ cacheMedia[id+"full"]=d.Media; saveFull(id,d.Media); return d.Media; })
     .finally(()=>{ setTimeout(()=>delete fullInflight[id], 1000); });
   return fullInflight[id]=p;
 }
-function prefetchFull(id){
+function prefetchFull(id, bg){
   if(cacheMedia[id+"full"] || fullInflight[id]) return;
   const st=fullStore[id]; if(st && Date.now()-st.t<6*3600e3 && st.m && st.m.characters!==undefined && st.m.externalLinks!==undefined){ cacheMedia[id+"full"]=st.m; return; }
-  fetchFull(id).catch(()=>{});
+  fetchFull(id, bg).catch(()=>{});
 }
 document.addEventListener("pointerdown",ev=>{ const b=ev.target.closest&&ev.target.closest("[data-id],[data-rid]"); if(!b) return; const id=+(b.dataset.id||b.dataset.rid); if(id) prefetchFull(id); },{passive:true});
 async function renderDetail(id){
@@ -2333,10 +2341,18 @@ async function renderDetail(id){
       m = await fetchFull(id);
       // עדכון נתונים שהשתנו (למשל פרקים חדשים בסדרה משודרת)
       if(db.items[id]){ const fr=entryFromMedia(m); Object.assign(db.items[id],{episodes:fr.episodes,cover:fr.cover||db.items[id].cover,title:db.items[id].title||fr.title,genres:fr.genres,duration:fr.duration,air:fr.air,next:fr.next}); save(false); }
+      delete detailRetry[id];
       if(current.detail===id){ const y=window.scrollY; paint(); if(hadM) window.scrollTo(0,y); }
-    }catch(err){ if(current.detail===id && !db.items[id] && !m) view.innerHTML=`<div class="msg">לא הצלחתי לטעון: ${esc(err.message)}</div>`; }
+    }catch(err){
+      if(current.detail!==id) return;
+      if(!db.items[id] && !m){ view.innerHTML=`<div class="msg">לא הצלחתי לטעון: ${esc(err.message)}</div><button class="btn" id="dRetry">נסה שוב</button>`; const b=$("#dRetry"); if(b) b.onclick=()=>renderDetail(id); return; }
+      // חלק מהפרטים (תאריכי פרקים, סדר צפייה, דמויות) לא נטענו - מנסים שוב לבד בעוד כמה שניות
+      const tries=(detailRetry[id]||0)+1; detailRetry[id]=tries;
+      if(tries<=3){ view.insertAdjacentHTML("afterbegin",`<p class="note" id="dRetryNote">${uiEn()?"Some details didn't load yet, trying again…":"חלק מהפרטים עוד לא נטענו, מנסה שוב…"}</p>`); setTimeout(()=>{ if(current.detail===id) renderDetail(id); }, 4000*tries); }
+    }
   }
 }
+const detailRetry = {};
 function getOrCreate(id, m){
   if(!db.items[id]){ db.items[id] = entryFromMedia(m || cacheMedia[id]); }
   return db.items[id];
@@ -2875,7 +2891,7 @@ const woInflight = {};
 const WO_FIELDS = `id format seasonYear startDate{year month day} episodes status isAdult title{romaji english native} coverImage{medium large} relations{edges{relationType node{id type}}}`;
 async function buildWatchOrder(startId){
   const nodes = {}; let frontier=[startId]; const seen=new Set([startId]);
-  for(let round=0; round<8 && frontier.length && Object.keys(nodes).length<30; round++){
+  for(let round=0; round<10 && frontier.length && Object.keys(nodes).length<60; round++){
     const d = await anilist(`query($ids:[Int]){Page(perPage:50){media(id_in:$ids,type:ANIME){${WO_FIELDS}}}}`,{ids:frontier},2);
     const next=[];
     for(const m of d.Page.media){
@@ -2889,19 +2905,22 @@ async function buildWatchOrder(startId){
   }
   const rel=(m,t)=>((m.relations&&m.relations.edges)||[]).filter(e=>e.relationType===t && nodes[e.node.id]).map(e=>nodes[e.node.id]);
   const sd=m=>{ const s=m.startDate||{}; return (s.year||m.seasonYear||9999)*10000+(s.month||12)*100+(s.day||28); };
+  // עונות טלוויזיה קודמות לסרטים/ספיישלים כשבוחרים "העונה הבאה" (אחרת סרט שיצא לפני העונה הבאה קוטע את הרצף)
+  const isMain=m=>["TV","TV_SHORT","ONA"].includes(m.format);
+  const pick=(arr,dir)=>arr.sort((a,b)=>(isMain(b)-isMain(a)) || (dir*(sd(a)-sd(b))))[0];
   // הולכים אחורה עד ההתחלה, ואז קדימה עד הסוף
   let head=nodes[startId], guard=0;
-  while(head && guard++<40){ const p=rel(head,"PREQUEL").sort((a,b)=>sd(b)-sd(a))[0]; if(!p || p.id===startId && guard>1) break; head=p; }
+  while(head && guard++<40){ const p=pick(rel(head,"PREQUEL"),-1); if(!p || p.id===startId && guard>1) break; head=p; }
   const chain=[]; const inChain=new Set(); let cur=head; guard=0;
-  while(cur && !inChain.has(cur.id) && guard++<40){ chain.push(cur.id); inChain.add(cur.id); cur=rel(cur,"SEQUEL").filter(x=>!inChain.has(x.id)).sort((a,b)=>sd(a)-sd(b))[0]; }
+  while(cur && !inChain.has(cur.id) && guard++<40){ chain.push(cur.id); inChain.add(cur.id); cur=pick(rel(cur,"SEQUEL").filter(x=>!inChain.has(x.id)),1); }
   const extra=Object.values(nodes).filter(m=>!inChain.has(m.id)).sort((a,b)=>sd(a)-sd(b)).map(m=>m.id);
   const slim=Object.fromEntries(Object.values(nodes).map(m=>[m.id,{id:m.id,format:m.format,seasonYear:m.seasonYear,episodes:m.episodes,status:m.status,isAdult:m.isAdult,title:m.title,coverImage:m.coverImage,startDate:m.startDate}]));
-  return {t:Date.now(), chain, extra, nodes:slim};
+  return {v:2, t:Date.now(), chain, extra, nodes:slim};
 }
 function getWatchOrder(id){
   // אותו סדר צפייה משותף לכל העונות של אותה סדרה
   const key=Object.keys(woStore).find(k=>woStore[k].chain.includes(id)||woStore[k].extra.includes(id));
-  if(key && Date.now()-woStore[key].t < 3*864e5) return Promise.resolve(woStore[key]);
+  if(key && woStore[key].v===2 && Date.now()-woStore[key].t < 3*864e5) return Promise.resolve(woStore[key]);
   if(woInflight[id]) return woInflight[id];
   return woInflight[id] = buildWatchOrder(id).then(wo=>{
     if(key) delete woStore[key];
@@ -2994,13 +3013,13 @@ idle(()=>pushOn(false), 6000);
 idle(loadPushLog, 2500);
 // טעינה מראש בזמן שקט: העונה הנוכחית (לטאב "עונתי")
 idle(async()=>{ try{ if(!navigator.onLine) return; const {s:ss,y:yy}=curSeason(); const k=KEY+".season."+ss+"-"+yy+(prefs.adult?".a":""); const c=JSON.parse(localStorage.getItem(k)||"null"); if(c && Date.now()-c.t<6*3600e3) return;
-  let all=[], page=1, more=true; while(more && page<=4){ const d=await anilist(`query($s:MediaSeason,$y:Int,$p:Int){Page(page:$p,perPage:50){pageInfo{hasNextPage} media(type:ANIME,${adultFilter()}season:$s,seasonYear:$y,sort:POPULARITY_DESC){${MEDIA_FIELDS}}}}`,{s:ss,y:yy,p:page},1); all=all.concat(d.Page.media); more=d.Page.pageInfo.hasNextPage; page++; await sleep(800); }
+  let all=[], page=1, more=true; while(more && page<=4){ const d=await anilist(`query($s:MediaSeason,$y:Int,$p:Int){Page(page:$p,perPage:50){pageInfo{hasNextPage} media(type:ANIME,${adultFilter()}season:$s,seasonYear:$y,sort:POPULARITY_DESC){${MEDIA_FIELDS}}}}`,{s:ss,y:yy,p:page},2,true); all=all.concat(d.Page.media); more=d.Page.pageInfo.hasNextPage; page++; await sleep(800); }
   try{ localStorage.setItem(k,JSON.stringify({t:Date.now(),data:all})); }catch(e){} }catch(e){} }, 20000);
 // טעינה מראש בזמן שקט: עמודי האנימות שאתה בצפייה בהן, כדי שייפתחו מיד
 idle(async()=>{
   if(!navigator.onLine || (navigator.connection && navigator.connection.saveData)) return;
   const ids=Object.values(db.items).filter(e=>e.status==="watching" && !isHidden(e)).sort((a,b)=>(b.updated||0)-(a.updated||0)).slice(0,8).map(e=>e.id);
-  for(const id of ids){ if(document.visibilityState!=="visible") break; prefetchFull(id); await sleep(1500); }
+  for(const id of ids){ if(document.visibilityState!=="visible") break; prefetchFull(id, true); await sleep(1500); }
 }, 10000);
 document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") loadPushLog(); });
 // שמות בעברית לכל הרשימה שלך ברקע, כדי שהחיפוש יעבוד בשתי השפות
