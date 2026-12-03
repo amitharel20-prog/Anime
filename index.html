@@ -532,8 +532,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=126"></script>
-<script src="i18n-en.js?v=126"></script>
+<script src="he-names.js?v=127"></script>
+<script src="i18n-en.js?v=127"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -559,7 +559,7 @@ function load(){
 let db = load();
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 126;
+const APP_VERSION = 127;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -2888,7 +2888,7 @@ function spinWheel(){
 const WO_KEY = KEY+".wo";
 let woStore = (()=>{ try{ return JSON.parse(localStorage.getItem(WO_KEY))||{}; }catch(e){ return {}; } })();
 const woInflight = {};
-const WO_FIELDS = `id format seasonYear startDate{year month day} episodes status isAdult title{romaji english native} coverImage{medium large} relations{edges{relationType node{id type}}}`;
+const WO_FIELDS = `id format seasonYear startDate{year month day} episodes status isAdult title{romaji english native} coverImage{medium large} relations{edges{relationType node{id type format}}}`;
 async function buildWatchOrder(startId){
   const nodes = {}; let frontier=[startId]; const seen=new Set([startId]);
   for(let round=0; round<10 && frontier.length && Object.keys(nodes).length<60; round++){
@@ -2898,7 +2898,9 @@ async function buildWatchOrder(startId){
       nodes[m.id]=m;
       for(const e of (m.relations&&m.relations.edges)||[]){
         if(e.node.type!=="ANIME") continue;
-        if((e.relationType==="PREQUEL"||e.relationType==="SEQUEL") && !seen.has(e.node.id)){ seen.add(e.node.id); next.push(e.node.id); }
+        // עונות: לפי "קודם"/"המשך". סרטים: גם כשהם מסומנים כ"סיפור צד"/"סדרת אם" (כמו סרטי סליים)
+        const film = e.node.format==="MOVIE" && ["SIDE_STORY","PARENT"].includes(e.relationType);
+        if((e.relationType==="PREQUEL"||e.relationType==="SEQUEL"||film) && !seen.has(e.node.id)){ seen.add(e.node.id); next.push(e.node.id); }
       }
     }
     frontier=next.slice(0,40);
@@ -2913,14 +2915,22 @@ async function buildWatchOrder(startId){
   while(head && guard++<40){ const p=pick(rel(head,"PREQUEL"),-1); if(!p || p.id===startId && guard>1) break; head=p; }
   const chain=[]; const inChain=new Set(); let cur=head; guard=0;
   while(cur && !inChain.has(cur.id) && guard++<40){ chain.push(cur.id); inChain.add(cur.id); cur=pick(rel(cur,"SEQUEL").filter(x=>!inChain.has(x.id)),1); }
+  // סרטים נכנסים לסדר הצפייה לפי תאריך היציאה: אחרי החלק האחרון בשרשרת שיצא לפניהם
+  const movies=Object.values(nodes).filter(m=>m.format==="MOVIE" && !inChain.has(m.id)).sort((a,b)=>sd(a)-sd(b));
+  for(const mv of movies){
+    let at=-1; chain.forEach((x,i)=>{ if(sd(nodes[x])<=sd(mv)) at=i; });
+    if(at<0){ const par=((mv.relations&&mv.relations.edges)||[]).map(e=>chain.indexOf(e.node.id)).filter(i=>i>=0); at=par.length?Math.max(...par):-1; }
+    if(at<0 && sd(mv)<sd(nodes[chain[0]])) at=-1; else if(at<0) at=chain.length-1;
+    chain.splice(at+1,0,mv.id); inChain.add(mv.id);
+  }
   const extra=Object.values(nodes).filter(m=>!inChain.has(m.id)).sort((a,b)=>sd(a)-sd(b)).map(m=>m.id);
   const slim=Object.fromEntries(Object.values(nodes).map(m=>[m.id,{id:m.id,format:m.format,seasonYear:m.seasonYear,episodes:m.episodes,status:m.status,isAdult:m.isAdult,title:m.title,coverImage:m.coverImage,startDate:m.startDate}]));
-  return {v:2, t:Date.now(), chain, extra, nodes:slim};
+  return {v:3, t:Date.now(), chain, extra, nodes:slim};
 }
 function getWatchOrder(id){
   // אותו סדר צפייה משותף לכל העונות של אותה סדרה
   const key=Object.keys(woStore).find(k=>woStore[k].chain.includes(id)||woStore[k].extra.includes(id));
-  if(key && woStore[key].v===2 && Date.now()-woStore[key].t < 3*864e5) return Promise.resolve(woStore[key]);
+  if(key && woStore[key].v===3 && Date.now()-woStore[key].t < 3*864e5) return Promise.resolve(woStore[key]);
   if(woInflight[id]) return woInflight[id];
   return woInflight[id] = buildWatchOrder(id).then(wo=>{
     if(key) delete woStore[key];
@@ -2930,10 +2940,12 @@ function getWatchOrder(id){
     return wo;
   }).finally(()=>delete woInflight[id]);
 }
+// תאריך יציאה: 3.4.2026, או 7.2027 כשידוע רק החודש, או רק שנה
+function woDate(n){ const s=n.startDate||{}; const y=s.year||n.seasonYear; if(!y) return null; return s.month?(s.day?s.day+"."+s.month+"."+y:s.month+"."+y):String(y); }
 function woRow(n, idx, curId, mark){
   const mine=db.items[n.id]; const st=mine&&mine.status&&!isHidden(mine)?STATUS[mine.status]:null;
   const img=n.coverImage&&(n.coverImage.medium||n.coverImage.large);
-  const sub=[FORMAT[n.format]||n.format, n.seasonYear||(n.startDate&&n.startDate.year), n.episodes?n.episodes+" פרקים":null].filter(Boolean).join(" · ");
+  const sub=[FORMAT[n.format]||n.format, woDate(n), n.episodes&&n.format!=="MOVIE"?n.episodes+" פרקים":null].filter(Boolean).join(" · ");
   return `<button class="wo-row ${n.id===curId?"cur":""}" data-woid="${n.id}">
     <span class="wo-n">${idx}</span>${img?`<img src="${esc(img)}" alt="" loading="lazy" decoding="async"${n.isAdult?' class="adultimg"':""}>`:`<span class="ph"></span>`}
     <span class="wo-t"><b class="name">${tn({id:n.id,title:n.title})}</b><small>${esc(sub)}</small>
@@ -2951,7 +2963,7 @@ async function fillWatchOrder(id){
   const nextN = nextId && wo.nodes[nextId];
   const done = wo.chain.filter(x=>db.items[x]&&db.items[x].status==="done").length;
   b.innerHTML = `<h3>סדר צפייה</h3>
-    ${nextN?`<button class="wo-nextcard" data-woid="${nextId}"><span>הבא בתור אחרי זה:</span><b class="name">${tn({id:nextId,title:nextN.title})}</b><small>${esc([FORMAT[nextN.format]||nextN.format, nextN.seasonYear, nextN.status==="NOT_YET_RELEASED"?"עוד לא יצא":null].filter(Boolean).join(" · "))}</small></button>`:""}
+    ${nextN?`<button class="wo-nextcard" data-woid="${nextId}"><span>הבא בתור אחרי זה:</span><b class="name">${tn({id:nextId,title:nextN.title})}</b><small>${esc([FORMAT[nextN.format]||nextN.format, woDate(nextN), nextN.status==="NOT_YET_RELEASED"?"עוד לא יצא":null].filter(Boolean).join(" · "))}</small></button>`:""}
     <p class="note">${wo.chain.length} חלקים בסדרה · ראית ${done}</p>
     <div class="wo-list">${wo.chain.map((x,i)=>woRow(wo.nodes[x], i+1, id, x===nextId)).join("")}</div>`;
   b.querySelectorAll("[data-woid]").forEach(el=>{ el.onpointerdown=()=>prefetchFull(+el.dataset.woid); el.onclick=()=>{ const n=wo.nodes[el.dataset.woid]; if(+el.dataset.woid===id) return; if(n) cacheMedia[n.id]=Object.assign({},cacheMedia[n.id]||{},n); go({tab:current.tab, detail:+el.dataset.woid}); }; });
