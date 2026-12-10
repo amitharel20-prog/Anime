@@ -534,8 +534,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=129"></script>
-<script src="i18n-en.js?v=129"></script>
+<script src="he-names.js?v=130"></script>
+<script src="i18n-en.js?v=130"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -561,7 +561,7 @@ function load(){
 let db = load();
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 129;
+const APP_VERSION = 130;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -1199,7 +1199,10 @@ function heOf(id){
   if(f) return {t:f,src:"fan"};
   const c=heCache[id]; return c&&c.t ? c : null;
 }
-function nameOf(o){ const en=enTitle(o); if(isHeLang()){ const f=fanFor(o); if(f) return f; const c=heOf(o.id); if(c) return c.t; const t=tlFor(o); if(t && /[\u0590-\u05FF]/.test(t)) return t; } return en; }
+// שמות אנימה: ברירת המחדל אנגלית. עברית רק אם בחרת "שמות בעברית" בהגדרות (או כשחיפשת בעברית)
+function heNamesOn(){ return isHeLang() && !!prefs.heNames; }
+function heNameOf(o){ const f=fanFor(o); if(f) return f; const c=heOf(o.id); if(c) return c.t; const t=tlFor(o); if(t && /[\u0590-\u05FF]/.test(t)) return t; return enTitle(o); }
+function nameOf(o){ const en=enTitle(o); if(heNamesOn()){ const f=fanFor(o); if(f) return f; const c=heOf(o.id); if(c) return c.t; const t=tlFor(o); if(t && /[\u0590-\u05FF]/.test(t)) return t; } return en; }
 const heWant = new Map();
 function wantHe(o){
   if(!o || !o.id) return;
@@ -1213,7 +1216,8 @@ function wantHe(o){
 const nameObjs = new Map();
 // בחיפוש: השם מוצג בשפה שבה חיפשת. עברית → השם העברי; אנגלית → השם האנגלי (או הרומאג'י, אם חיפשת לפיו); יפנית → השם היפני
 function qName(o, q){
-  q=(q||"").trim(); if(!q || /[\u0590-\u05FF]/.test(q)) return tn(o);
+  q=(q||"").trim(); if(!q) return tn(o);
+  if(/[\u0590-\u05FF]/.test(q)){ nameObjs.set(o.id,o); wantHe(o); return `<span data-tid="${o.id}" data-he="1" data-en="${esc(enTitle(o))}">${esc(heNameOf(o))}</span>`; }
   const t=(o.title&&typeof o.title==="object")?o.title:{english:o.title, romaji:o.romaji};
   const has=x=>x && normQ(x).includes(normQ(q));
   let nm=enTitle(o);
@@ -1221,12 +1225,13 @@ function qName(o, q){
   else if(!has(nm) && has(t.romaji)) nm=t.romaji;
   return `<span dir="auto">${esc(nm||t.romaji||"")}</span>`;
 }
-function tn(o){ nameObjs.set(o.id,o); if(isHeLang()) wantHe(o); return `<span data-tid="${o.id}" data-en="${esc(enTitle(o))}">${esc(nameOf(o))}</span>`; }
+function tn(o){ nameObjs.set(o.id,o); if(heNamesOn()) wantHe(o); return `<span data-tid="${o.id}" data-en="${esc(enTitle(o))}">${esc(nameOf(o))}</span>`; }
 function applyHeNames(){
   document.querySelectorAll("[data-tid]").forEach(el=>{
-    if(!isHeLang()){ el.textContent = el.dataset.en; return; }
+    const forceHe = el.dataset.he==="1" && isHeLang();
+    if(!heNamesOn() && !forceHe){ el.textContent = el.dataset.en; return; }
     const id=+el.dataset.tid; const o = nameObjs.get(id);
-    el.textContent = o ? nameOf(o) : el.dataset.en;
+    el.textContent = o ? (forceHe ? heNameOf(o) : nameOf(o)) : el.dataset.en;
   });
 }
 let heT=null, heBusy=false, mtBlockedUntil=+(localStorage.getItem(KEY+".mtblock")||0);
@@ -2440,12 +2445,12 @@ function detailHTML(id, m){
   view.innerHTML = `
     ${showBanner?`<div class="banner" style="background-image:url('${esc(banner)}')"></div>`:""}
     <div class="hero ${showBanner?"over":""}">${base&&base.coverImage?`<img src="${esc(base.coverImage.extraLarge||base.coverImage.large||base.coverImage.medium)}" alt=""${base.isAdult?' class="adultimg"':""}>`:poster(e.cover, e.adult)}
-      <div><h2>${isHeLang()?tn(e):esc(enTitle(e))}</h2>${onTvz(e)||onTvz(base)?`<div>${TVZ}</div>`:""}
+      <div><h2>${heNamesOn()?tn(e):esc(enTitle(e))}</h2>${onTvz(e)||onTvz(base)?`<div>${TVZ}</div>`:""}
         ${(()=>{ const c=(fanFor(e)?{t:fanFor(e),src:"fan"}:heOf(id)); const lines=[];
-          if(isHeLang()){ if(c) lines.push(`<div class="alt" dir="ltr">${esc(enTitle(e))}</div>`); }
+          if(heNamesOn()){ if(c) lines.push(`<div class="alt" dir="ltr">${esc(enTitle(e))}</div>`); if(!c) lines.push(`<div class="mtnote">השם בעברית לפי הצליל</div>`); }
+          else if(isHeLang()){ const h=heNameOf(e); if(h && /[\u0590-\u05FF]/.test(h)) lines.push(`<div class="alt">${esc(h)}</div>`+(c?"":`<div class="mtnote">השם בעברית לפי הצליל</div>`)); }
           else if(c) lines.push(`<div class="alt">${esc(c.t)}</div>`);
           if(c&&c.src==="mt" && !fanFor(e)) lines.push(`<div class="mtnote">השם בעברית תורגם אוטומטית</div>`);
-          if(!c && isHeLang()) lines.push(`<div class="mtnote">השם בעברית לפי הצליל</div>`);
           if(e.romaji&&e.romaji!==enTitle(e)) lines.push(`<div class="alt" dir="ltr">${esc(e.romaji)}</div>`);
           const nat = (base&&base.title&&base.title.native)||e.native; if(nat) lines.push(`<div class="alt jp" lang="ja" dir="ltr">${esc(nat)}</div>`);
           wantHe(e); return lines.join(""); })()}
@@ -2589,7 +2594,10 @@ function renderSettings(){
       <div class="segl">מצב תצוגה</div>
       <div class="seg" role="group"><button data-th="light" aria-pressed="${prefs.theme!=="dark"}">${THEMES.light.icon}<span>בהיר</span></button><button data-th="dark" aria-pressed="${prefs.theme==="dark"}">${THEMES.dark.icon}<span>כהה</span></button></div>
       <div class="segl">שפת ממשק</div>
-      <div class="seg nofx" role="group"><button data-lg="he" aria-pressed="${isHeLang()}"><span>עברית</span></button><button data-lg="en" aria-pressed="${!isHeLang()}"><span>English</span></button></div></div>
+      <div class="seg nofx" role="group"><button data-lg="he" aria-pressed="${isHeLang()}"><span>עברית</span></button><button data-lg="en" aria-pressed="${!isHeLang()}"><span>English</span></button></div>
+      ${isHeLang()?`<div class="segl">שמות האנימות</div>
+      <div class="seg nofx" role="group"><button data-hn="0" aria-pressed="${!prefs.heNames}"><span dir="ltr">English</span></button><button data-hn="1" aria-pressed="${!!prefs.heNames}"><span>עברית</span></button></div>
+      <p class="note">בחיפוש בעברית השמות תמיד יופיעו בעברית, ובעמוד של כל אנימה השם העברי מופיע מתחת לשם האנגלי.</p>`:""}</div>
     ${syncCardHTML()}
     <div class="card"><h2>${uiEn()?"Phone storage":"זיכרון בטלפון"}</h2><div id="memBox"><p class="note">${uiEn()?"Calculating…":"מחשב…"}</p></div></div>
     ${notifCardHTML().replace('style="margin-top:16px"','')}
@@ -2623,6 +2631,7 @@ function renderSettings(){
   fillMemory();
   view.querySelectorAll("[data-th]").forEach(b=>b.onclick=()=>{ setTheme(b.dataset.th); view.querySelectorAll("[data-th]").forEach(x=>x.setAttribute("aria-pressed", x.dataset.th===prefs.theme)); });
   view.querySelectorAll("[data-lg]").forEach(b=>b.onclick=()=>setLang(b.dataset.lg));
+  view.querySelectorAll("[data-hn]").forEach(b=>b.onclick=()=>{ const v=b.dataset.hn==="1"; if(!!prefs.heNames===v) return; prefs.heNames=v; savePrefs(); applyHeNames(); renderSettings(); toast(v?"שמות האנימות יופיעו בעברית":"שמות האנימות יופיעו באנגלית"); });
   $("#bk").onclick = ()=>{
     const blob = new Blob([JSON.stringify({app:"anime-tracker",version:1,exported:new Date().toISOString(),...db},null,1)],{type:"application/json"});
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
@@ -3081,7 +3090,7 @@ idle(async()=>{
 }, 10000);
 document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") loadPushLog(); });
 // שמות בעברית לכל הרשימה שלך ברקע, כדי שהחיפוש יעבוד בשתי השפות
-idle(()=>{ const all=Object.values(db.items).filter(e=>e.status); let i=0; const step=()=>{ const end=Math.min(i+60,all.length); for(;i<end;i++) wantHe(all[i]); if(i<all.length) idle(step,200); }; step(); }, 3000);
+idle(()=>{ if(!heNamesOn()) return; const all=Object.values(db.items).filter(e=>e.status); let i=0; const step=()=>{ const end=Math.min(i+60,all.length); for(;i<end;i++) wantHe(all[i]); if(i<all.length) idle(step,200); }; step(); }, 3000);
 setTimeout(()=>{ syncNow(true); }, 600);
 // הוספות שביקשת דרך Claude: מחפשים כל שם ב־AniList פעם אחת ומוסיפים לרשימה
 async function processPendingAdds(){
