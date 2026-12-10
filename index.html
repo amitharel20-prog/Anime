@@ -534,8 +534,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=128"></script>
-<script src="i18n-en.js?v=128"></script>
+<script src="he-names.js?v=129"></script>
+<script src="i18n-en.js?v=129"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -561,7 +561,7 @@ function load(){
 let db = load();
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 128;
+const APP_VERSION = 129;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -1051,12 +1051,13 @@ function rowHTML(e){
     ${canPlus?`<button class="side plus1" data-plus="${e.id}" aria-label="סמן את הפרק הבא כנצפה">+1<small>פרק</small></button>`:`<button class="side" data-add="${e.id}" aria-label="העבר לרשימה אחרת"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg><small>רשימה</small></button>`}
   </div>`;
 }
+let srQ="";
 function resultHTML(m){
   const mine0 = db.items[m.id]; const mine = mine0&&!mine0.locked ? mine0 : null;
   const title = m.title.english || m.title.romaji || m.title.native;
   const sub = [FORMAT[m.format]||m.format, m.seasonYear, epCount(m)?epCount(m)+" פרקים":null].filter(Boolean).join(" · ");
   return `<div class="row"><button class="rmain" data-id="${m.id}">${poster(m.coverImage&&(m.coverImage.large||m.coverImage.medium), m.isAdult)}
-    <span class="t"><span class="name">${tn(m)}</span><span class="sub">${esc(sub)}${m.isAdult?' · <b class="r18">18+</b>':""}</span>
+    <span class="t"><span class="name">${srQ?qName(m,srQ):tn(m)}</span><span class="sub">${esc(sub)}${m.isAdult?' · <b class="r18">18+</b>':""}</span>
     ${onTvz(m)?TVZ+" ":""}${mine&&mine.status?`<span class="pill ${STATUS[mine.status].cls}">${STATUS[mine.status].label}</span>`:""}</span>
     <span class="myscore">${m.averageScore?(m.averageScore/10).toFixed(1):"–"}<small>AniList</small></span></button>
     <button class="side ${mine&&mine.status?"addnew":""}" data-add="${m.id}" aria-label="הוסף לרשימה">${mine&&mine.status?"⋯":"+"}<small>${mine&&mine.status?"רשימה":"הוסף"}</small></button></div>`;
@@ -1210,6 +1211,16 @@ function wantHe(o){
 }
 // שם אנימה לתצוגה (מתעדכן לבד כשהתרגום מגיע)
 const nameObjs = new Map();
+// בחיפוש: השם מוצג בשפה שבה חיפשת. עברית → השם העברי; אנגלית → השם האנגלי (או הרומאג'י, אם חיפשת לפיו); יפנית → השם היפני
+function qName(o, q){
+  q=(q||"").trim(); if(!q || /[\u0590-\u05FF]/.test(q)) return tn(o);
+  const t=(o.title&&typeof o.title==="object")?o.title:{english:o.title, romaji:o.romaji};
+  const has=x=>x && normQ(x).includes(normQ(q));
+  let nm=enTitle(o);
+  if(/[\u3040-\u30FF\u4E00-\u9FFF]/.test(q) && t.native) nm=t.native;
+  else if(!has(nm) && has(t.romaji)) nm=t.romaji;
+  return `<span dir="auto">${esc(nm||t.romaji||"")}</span>`;
+}
 function tn(o){ nameObjs.set(o.id,o); if(isHeLang()) wantHe(o); return `<span data-tid="${o.id}" data-en="${esc(enTitle(o))}">${esc(nameOf(o))}</span>`; }
 function applyHeNames(){
   document.querySelectorAll("[data-tid]").forEach(el=>{
@@ -1776,7 +1787,7 @@ function sugLocal(q){
   for(const e of Object.values(db.items)){
     if(!e.status || isHidden(e)) continue;
     const f=fanFor(e)||"";
-    if(normQ([e.title,e.romaji,f,heAlias(f)].join(" ")).includes(nq)) out.push({id:e.id, name:tn(e), sub:[e.year, STATUS[e.status]&&STATUS[e.status].label].filter(Boolean).join(" · "), img:e.cover, adult:e.adult});
+    if(normQ([e.title,e.romaji,f,heAlias(f)].join(" ")).includes(nq)) out.push({id:e.id, name:qName(e,q), sub:[e.year, STATUS[e.status]&&STATUS[e.status].label].filter(Boolean).join(" · "), img:e.cover, adult:e.adult});
     if(out.length>=3) break;
   }
   return out;
@@ -1820,7 +1831,7 @@ function bindSuggest(inp, box){
   const draw=(local, remote, loading)=>{
     const seen=new Set(); const rows=[];
     local.forEach(x=>{ seen.add(x.id); rows.push(x); });
-    (remote||[]).forEach(m=>{ if(seen.has(m.id)) return; seen.add(m.id); const mine=db.items[m.id]; rows.push({id:m.id, name:tn(m), sub:[FORMAT[m.format]||m.format, m.seasonYear, mine&&mine.status&&!isHidden(mine)?STATUS[mine.status].label:null].filter(Boolean).join(" · "), img:m.coverImage&&(m.coverImage.medium||m.coverImage.large), adult:m.isAdult, m}); });
+    (remote||[]).forEach(m=>{ if(seen.has(m.id)) return; seen.add(m.id); const mine=db.items[m.id]; rows.push({id:m.id, name:qName(m,inp.value), sub:[FORMAT[m.format]||m.format, m.seasonYear, mine&&mine.status&&!isHidden(mine)?STATUS[mine.status].label:null].filter(Boolean).join(" · "), img:m.coverImage&&(m.coverImage.medium||m.coverImage.large), adult:m.isAdult, m}); });
     if(!rows.length && !loading){ hide(); return; }
     box.innerHTML = rows.slice(0,8).map(r=>`<button type="button" class="sugi" data-sid="${r.id}">${r.img?`<img src="${esc(r.img)}" alt="" loading="lazy" decoding="async"${r.adult?' class="adultimg"':""}>`:`<span class="ph"></span>`}<span><b>${r.name}</b><small>${esc(r.sub||"")}</small></span></button>`).join("") + (loading?`<div class="sugload">מחפש…</div>`:"");
     box.hidden=false;
@@ -1856,8 +1867,8 @@ function renderSearch(){
     if(lastSearch.q && browseGenre) res = res.filter(m=>(m.genres||[]).includes(browseGenre));
     if(lastSearch.q) res = sortList(res);
     const stl = lastSearch.q && lastSearch.studios && lastSearch.studios.length ? `<div class="stchips"><span class="lbl">סטודיו:</span>${lastSearch.studios.map(x=>`<button class="stchip" data-stid="${x.id}" data-sname="${esc(x.name)}">${esc(x.name)}</button>`).join("")}</div>` : "";
-    sr.innerHTML = stl + (res.length ? res.map(resultHTML).join("") : `<div class="empty">${lastSearch.q&&browseGenre?"לא נמצאו תוצאות בז'אנר הזה. נסה לבחור \"כל הז'אנרים\".":"לא נמצאו תוצאות. נסה את השם באנגלית או ביפנית."}</div>`);
-    bindRows(sr,"search",res);
+    srQ=lastSearch.q||""; sr.innerHTML = stl + (res.length ? res.map(resultHTML).join("") : `<div class="empty">${lastSearch.q&&browseGenre?"לא נמצאו תוצאות בז'אנר הזה. נסה לבחור \"כל הז'אנרים\".":"לא נמצאו תוצאות. נסה את השם באנגלית או ביפנית."}</div>`);
+    srQ=""; bindRows(sr,"search",res);
     sr.querySelectorAll("[data-stid]").forEach(b=>b.onclick=()=>go({tab:"search", studio:{id:+b.dataset.stid, name:b.dataset.sname}}));
   };
   const showBrowse = async ()=>{
