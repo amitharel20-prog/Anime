@@ -534,8 +534,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=131"></script>
-<script src="i18n-en.js?v=131"></script>
+<script src="he-names.js?v=132"></script>
+<script src="i18n-en.js?v=132"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -561,7 +561,7 @@ function load(){
 let db = load();
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 131;
+const APP_VERSION = 132;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -779,16 +779,17 @@ function watchedCount(e){ return Object.values(e.eps||{}).filter(x=>x.w).length;
 /* ---------- AniList ---------- */
 const MEDIA_FIELDS = `id idMal isAdult title{romaji english native} synonyms coverImage{extraLarge large medium} episodes format status seasonYear startDate{year month day} averageScore genres duration nextAiringEpisode{episode airingAt}`;
 // AniList מגביל כמה בקשות אפשר בדקה. בקשות של רקע (טעינה מראש, עדכונים) מחכות בתור ולא מתחרות במה שאתה פותח עכשיו.
-let alFg=0, alCool=0, alLastBg=0;
+// AniList מרשה כרגע רק 30 בקשות בדקה. בקשות רקע: לכל היותר אחת ל-5 שניות, ונעצרות 15 שניות אחרי כל דבר שאתה פותח, כדי שמה שאתה מבקש ייטען מיד
+let alFg=0, alCool=0, alLastBg=0, alLastFg=0;
 async function anilist(query, variables, tries=3, bg=false){
   for(let i=0;i<tries;i++){
-    if(bg){ while(alFg>0 || Date.now()<alCool || Date.now()-alLastBg<2500) await sleep(400); alLastBg=Date.now(); }
-    else if(Date.now()<alCool) await sleep(Math.min(alCool-Date.now(), 8000));
+    if(bg){ while(alFg>0 || Date.now()<alCool || Date.now()-alLastBg<5000 || Date.now()-alLastFg<15000) await sleep(500); alLastBg=Date.now(); }
+    else { alLastFg=Date.now(); if(Date.now()<alCool) await sleep(Math.min(alCool-Date.now(), 8000)); }
     let r;
     if(!bg) alFg++;
     try{ r = await fetch("https://graphql.anilist.co",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({query,variables})}); }
     finally{ if(!bg) alFg--; }
-    if(r.status===429){ const wait=Math.min(30,(+r.headers.get("Retry-After")||8))*1000; alCool=Date.now()+wait; await sleep(bg?wait:Math.min(wait,8000)); continue; }
+    if(r.status===429){ const wait=Math.min(30,(+r.headers.get("Retry-After")||8))*1000; alCool=Date.now()+wait; if(bg) alLastBg=Date.now()+30000; await sleep(bg?wait:Math.min(wait,8000)); continue; }
     let j=null; try{ j = await r.json(); }catch(e){}
     if(j && j.errors){ throw new Error(j.errors[0].message); }
     if(!j || !j.data){ if(i<tries-1){ await sleep(1500); continue; } throw new Error("AniList לא ענה כמו שצריך. נסה שוב."); }
