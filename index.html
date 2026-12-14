@@ -534,8 +534,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=132"></script>
-<script src="i18n-en.js?v=132"></script>
+<script src="he-names.js?v=133"></script>
+<script src="i18n-en.js?v=133"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -561,7 +561,7 @@ function load(){
 let db = load();
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 132;
+const APP_VERSION = 133;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -3011,6 +3011,10 @@ async function fillWatchOrder(id){
   const box=$("#woBox"); if(!box) return;
   let wo; try{ wo=await getWatchOrder(id); }catch(e){ if($("#woBox")) $("#woBox").remove(); return; }
   const b=$("#woBox"); if(!b || current.detail!==id) return;
+  // בסדר הצפייה רק סדרות וסרטים: בלי ספיישלים, OVA ו-ONA קצרים (עד 4 פרקים)
+  const hasTV=wo.chain.some(x=>wo.nodes[x]&&["TV","TV_SHORT"].includes(wo.nodes[x].format));
+  const isSp=n=>n && (["SPECIAL","OVA","MUSIC"].includes(n.format) || (hasTV && n.format==="ONA" && n.episodes && n.episodes<=4));
+  wo={...wo, chain:wo.chain.filter(x=>!isSp(wo.nodes[x]))};
   if(wo.chain.length<2){ b.remove(); return; }
   const pos=wo.chain.indexOf(id);
   // "הבא בתור": הפרק הבא בשרשרת שעוד לא סיימת
