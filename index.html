@@ -553,8 +553,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=142"></script>
-<script src="i18n-en.js?v=142"></script>
+<script src="he-names.js?v=143"></script>
+<script src="i18n-en.js?v=143"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -581,7 +581,7 @@ function load(){
 let db = load();
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 142;
+const APP_VERSION = 143;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -2783,7 +2783,7 @@ function renderSettings(){
     ${syncCfg()?`<div class="card"><h2>✨ עוזר AI</h2><p>${aiHasKey?"מחובר ל-Gemini של גוגל.":"עוד לא חובר. לחץ על ✨ למעלה כדי לחבר."}</p>${aiHasKey?`<button class="btn" id="aiKeyDel">החלף או הסר את המפתח</button>`:""}</div>`:""}
     <div class="card"><h2>${uiEn()?"Phone storage":"זיכרון בטלפון"}</h2><div id="memBox"><p class="note">${uiEn()?"Calculating…":"מחשב…"}</p></div></div>
     ${notifCardHTML().replace('style="margin-top:16px"','')}
-    <div class="card"><h2>גיבוי</h2><p>שומר קובץ עם כל ${n} האנימות, הסטטוסים והציונים. שמור אותו בדרייב או שלח לעצמך. גיבוי אחרון: ${lb}.</p>
+    <div class="card"><h2>גיבוי 💾</h2><p>שומר קובץ עם כל ${n} האנימות, הסטטוסים והציונים. שמור אותו בדרייב או שלח לעצמך. גיבוי אחרון: ${lb}.</p>
       <div class="actions"><button class="btn primary" id="bk">הורד קובץ גיבוי</button></div></div>
     <div class="card"><h2>שחזור</h2><p>טוען קובץ גיבוי. אנימות שכבר ברשימה יתעדכנו לפי הקובץ, ושאר הרשימה נשארת.</p>
       <div class="actions"><label class="btn" for="rf">בחר קובץ גיבוי</label><input type="file" id="rf" accept=".json,application/json" hidden></div></div>
