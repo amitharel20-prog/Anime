@@ -424,6 +424,19 @@ header.top{background:linear-gradient(180deg,var(--surface),var(--bg))}
 .bellbtn svg{width:20px;height:20px}
 #bellBadge{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:9px;background:#d64545;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 4px}
 .bellbtn + .themebtn{margin-inline-start:0}
+.aibtn{font-size:18px} header.top .aibtn + .bellbtn{margin-inline-start:8px}
+.aichat{display:flex;flex-direction:column;gap:10px;padding-bottom:150px}
+.aimsg{max-width:85%;padding:10px 14px;border-radius:18px;line-height:1.5;white-space:pre-wrap;word-break:break-word;font-size:15px}
+.aimsg.u{align-self:flex-start;background:var(--accent,#3b4cb8);color:#fff;border-end-start-radius:6px}
+.aimsg.a{align-self:flex-end;background:var(--surface);border:1px solid var(--line);border-end-end-radius:6px}
+.aimsg.a .acts{display:block;margin-top:6px;font-size:13px;color:var(--muted)}
+.aimsg.wait{opacity:.7}
+.aibar{position:fixed;inset-inline:0;bottom:calc(64px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);padding:10px 16px;z-index:20}
+.aibar form{display:flex;gap:8px;max-width:760px;margin:0 auto}
+.aibar textarea{flex:1;resize:none;min-height:44px;max-height:120px;border:1px solid var(--line);border-radius:22px;padding:10px 14px;font:inherit;background:var(--surface);color:var(--fg)}
+.aisug{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 4px}
+.aisug button{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:16px;padding:6px 12px;font:inherit;font-size:14px}
+.aisteps{padding-inline-start:20px;line-height:1.7}
 .themebtn[hidden],.langbtn[hidden]{display:none}
 header.top .bellbtn{margin-inline-start:auto}
 .langbtn{flex:none;margin-inline-start:auto;width:40px;height:40px;border:1px solid var(--line);background:var(--surface);border-radius:50%;font-weight:800;font-size:13px;color:var(--fg)}
@@ -513,6 +526,7 @@ button,a,.chip,select,input{touch-action:manipulation}
   <button class="back nofx" id="backBtn" hidden aria-label="חזרה">→</button>
   <h1 id="pageTitle">הרשימה שלי</h1>
   <button class="langbtn nofx" id="langBtn" hidden aria-label="שפת שמות האנימות"></button>
+  <button class="bellbtn aibtn" id="aiBtn" aria-label="עוזר AI">✨</button>
   <button class="bellbtn" id="bellBtn" aria-label="התראות"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg><span id="bellBadge" hidden>0</span></button>
   <button class="themebtn" id="themeBtn" hidden aria-label="מצב תצוגה"></button>
 </div></header>
@@ -535,8 +549,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=135"></script>
-<script src="i18n-en.js?v=135"></script>
+<script src="he-names.js?v=136"></script>
+<script src="i18n-en.js?v=136"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -563,7 +577,7 @@ function load(){
 let db = load();
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 135;
+const APP_VERSION = 136;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -842,6 +856,7 @@ applyTheme();
 applyUiLang();
 document.documentElement.classList.toggle("noblur", !!prefs.noBlur);
 $("#bellBtn").onclick=()=>go({tab:current.tab,notifs:true});
+$("#aiBtn").onclick=()=>{ if(current.ai) return; go({tab:current.tab,ai:true}); };
 function paintLangBtn(){ $("#langBtn").textContent = isHeLang() ? "עב" : "EN"; }
 paintLangBtn();
 function setLang(l){
@@ -859,7 +874,7 @@ let current = (()=>{ try{ const c=JSON.parse(sessionStorage.getItem(KEY+".cur"))
 let listFilter = "watching";
 let lastSearch = {q:"", results:[]};
 
-const overlay = ()=>!!(current.detail||current.wheel||current.notifs||current.studio||current.char||current.staff);
+const overlay = ()=>!!(current.detail||current.wheel||current.notifs||current.ai||current.studio||current.char||current.staff);
 function go(state, push=true){
   if(push){ current.scroll = window.scrollY; stack.push(current); }
   else listLimit = LIST_STEP;
@@ -881,6 +896,7 @@ function render(){
   if(view._guard){ view.removeEventListener("click",view._guard,true); view.removeEventListener("pointerdown",view._guard,true); view._guard=null; }
   setTab(current.tab);
   if(current.notifs) return renderNotifs();
+  if(current.ai) return renderAI();
   if(current.wheel) return renderWheel();
   if(current.detail) return renderDetail(current.detail);
   if(current.studio) return renderStudio(current.studio);
@@ -1468,6 +1484,104 @@ function fireworks(){
       x.globalAlpha=Math.max(0,p.l); x.fillStyle=p.c; x.beginPath(); x.arc(p.x,p.y,2.2,0,7); x.fill(); }
     if(t-t0<2600) requestAnimationFrame(f); else c.remove();
   })(t0);
+}
+
+/* ---------- עוזר AI (Gemini, במפתח של המשתמש; עובר דרך השרת ב-Supabase) ---------- */
+const AI_KEY = KEY+".ai";
+let aiChat = (()=>{ try{ return JSON.parse(localStorage.getItem(AI_KEY))||[]; }catch(e){ return []; } })();
+let aiBusy=false, aiHasKey=null;
+function saveAiChat(){ aiChat=aiChat.slice(-40); try{ localStorage.setItem(AI_KEY, JSON.stringify(aiChat)); }catch(e){} }
+async function aiCheckKey(){ const c=syncCfg(); if(!c) return false; try{ const r=await rpc(c,"ai_status",{p_code:c.code}); aiHasKey=!!(r&&r.gemini); }catch(e){ if(aiHasKey===null) aiHasKey=false; } return aiHasKey; }
+async function aiSaveKey(k){ const c=syncCfg(); await rpc(c,"set_ai_key",{p_code:c.code,p_kind:"gemini",p_key:k}); aiHasKey=!!k; }
+function aiSetupHTML(){
+  return `<div class="card"><h2>✨ חיבור העוזר</h2>
+    <p>העוזר משתמש ב-Gemini של גוגל, בחינם. צריך פעם אחת "מפתח" מגוגל:</p>
+    <ol class="aisteps">
+      <li>לחץ על <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">הקישור הזה</a> והתחבר עם חשבון הגוגל שלך.</li>
+      <li>לחץ <b>Create API key</b> (אם שואלים על פרויקט, בחר את מה שמוצע או צור חדש).</li>
+      <li>לחץ על סמל ההעתקה ליד המפתח שנוצר (מתחיל ב-AIza).</li>
+      <li>חזור לכאן, הדבק למטה ולחץ שמור.</li>
+    </ol>
+    <input id="aiKeyIn" type="password" placeholder="הדבק כאן את המפתח" autocomplete="off" style="width:100%;margin:8px 0">
+    <button class="btn primary" id="aiKeySave" style="width:100%">שמור</button>
+    <p class="note">המפתח נשמר בשרת שלך ב-Supabase ולא בתוך האפליקציה, ומשמש רק לעוזר.</p></div>`;
+}
+function aiCompactItems(){
+  const out={};
+  for(const e of Object.values(db.items)){ if(!e.status || e.locked) continue;
+    out[e.id]={id:e.id,title:e.title,status:e.status,star:!!e.star,w:watchedCount(e),episodes:e.episodes||null,format:e.format||"",year:e.year||null,score:e.score||null,air:e.air||null,genres:(e.genres||[]).slice(0,3)}; }
+  return out;
+}
+async function aiApply(actions){
+  const done=[];
+  for(const a of actions||[]){
+    try{
+      if(a.type==="set_status"){
+        for(const id of a.ids||[]){ const e=db.items[id]; if(!e||e.locked) continue;
+          if(a.status==="remove"){ removeItem(id); done.push(`הוסר: ${e.title}`); continue; }
+          e.status=a.status; if(a.status!=="plan") e.star=false;
+          if(a.status==="done"){ const upto=aired(e)||e.episodes||0; for(let n=1;n<=upto;n++) e.eps[n]={...(e.eps[n]||{}),w:true}; }
+          delete db.meta.deleted[id]; touch(e); done.push(`${e.title} ← ${STATUS[a.status].label}`); }
+      } else if(a.type==="set_star"){
+        for(const id of a.ids||[]){ const e=db.items[id]; if(!e||e.locked) continue; e.star=!!a.star; if(a.star) e.status="plan"; touch(e); done.push(`${e.title} ${a.star?"← ⭐ עדיפות":"← בלי כוכב"}`); }
+      } else if(a.type==="mark_episodes"){
+        const e=db.items[a.id]; if(!e||e.locked) continue; const up=Math.max(0,a.upto|0);
+        for(const k of Object.keys(e.eps||{})) if(+k>up && e.eps[k]) e.eps[k]={...e.eps[k],w:false};
+        for(let n=1;n<=up;n++) e.eps[n]={...(e.eps[n]||{}),w:true};
+        touch(e); done.push(`${e.title}: סומנו פרקים 1–${up}`);
+      } else if(a.type==="add_anime"){
+        let m=cacheMedia[a.id]; if(!m || !m.title){ const d=await anilist(`query($id:Int){Media(id:$id,type:ANIME){${MEDIA_FIELDS}}}`,{id:a.id}); m=d.Media; }
+        const e=getOrCreate(a.id,m); e.status=a.status; e.star=a.status==="plan" && !!a.star;
+        if(a.status==="done"){ const upto=aired(e)||e.episodes||0; for(let n=1;n<=upto;n++) e.eps[n]={...(e.eps[n]||{}),w:true}; }
+        delete db.meta.deleted[a.id]; touch(e); done.push(`נוסף: ${e.title} ← ${e.star?"⭐ עדיפות":STATUS[a.status].label}`);
+      }
+    }catch(err){ done.push("⚠️ פעולה אחת לא הצליחה"); }
+  }
+  if(done.length){ save(); scheduleSync(); }
+  return done;
+}
+function renderAI(){
+  setHeader("עוזר AI", true);
+  const c=syncCfg();
+  if(!c){ view.innerHTML=`<div class="card"><h2>✨ עוזר AI</h2><p>כדי להשתמש בעוזר צריך שהסנכרון יהיה מופעל (בהגדרות).</p></div>`; return; }
+  if(aiHasKey===null){ view.innerHTML=`<div class="empty">טוען…</div>`; aiCheckKey().then(()=>{ if(current.ai) renderAI(); }); return; }
+  if(!aiHasKey){
+    view.innerHTML=aiSetupHTML();
+    $("#aiKeySave").onclick=async()=>{ const k=$("#aiKeyIn").value.trim(); if(!/^AIza[\w-]{20,}$/.test(k)){ toast("זה לא נראה כמו מפתח של גוגל (מתחיל ב-AIza)"); return; }
+      $("#aiKeySave").disabled=true; try{ await aiSaveKey(k); toast("נשמר ✅"); renderAI(); }catch(e){ toast("לא הצלחתי לשמור: "+e.message); $("#aiKeySave").disabled=false; } };
+    return;
+  }
+  const SUG=["מה כדאי לי לראות הערב?","מה יוצא בקרוב מהרשימה שלי?","כמה אנימות ראיתי השנה?","תמליץ לי על משהו כמו הסדרה האחרונה שסיימתי"];
+  const msgs=aiChat.map(m=>`<div class="aimsg ${m.role==="user"?"u":"a"}">${esc(m.text)}${m.acts&&m.acts.length?`<span class="acts">${m.acts.map(esc).join("<br>")}</span>`:""}</div>`).join("");
+  view.innerHTML=`<div class="aichat" id="aiChat">
+      ${aiChat.length?"":`<div class="card"><p>היי! אני מכיר את כל הרשימה שלך. אפשר לבקש ממני להעביר אנימות בין עמודות, להוסיף אנימות, לסמן פרקים, להמליץ ולענות על שאלות.</p><div class="aisug">${SUG.map(s=>`<button data-sug="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>`}
+      ${msgs}${aiBusy?`<div class="aimsg a wait">חושב…</div>`:""}
+    </div>
+    <div class="aibar"><form id="aiForm"><textarea id="aiIn" rows="1" placeholder="כתוב לעוזר…" enterkeyhint="send"></textarea><button class="btn primary" ${aiBusy?"disabled":""}>שלח</button></form>
+      ${aiChat.length?`<div style="text-align:center;margin-top:6px"><button class="linkbtn" id="aiClear">שיחה חדשה</button></div>`:""}</div>`;
+  const inp=$("#aiIn");
+  inp.oninput=()=>{ inp.style.height="auto"; inp.style.height=Math.min(120,inp.scrollHeight)+"px"; };
+  $("#aiForm").onsubmit=ev=>{ ev.preventDefault(); aiSend(inp.value); };
+  view.querySelectorAll("[data-sug]").forEach(b=>b.onclick=()=>aiSend(b.dataset.sug));
+  const cl=$("#aiClear"); if(cl) cl.onclick=()=>{ aiChat=[]; saveAiChat(); renderAI(); };
+  window.scrollTo(0, document.body.scrollHeight);
+}
+async function aiSend(text){
+  text=(text||"").trim(); if(!text || aiBusy) return;
+  aiChat.push({role:"user",text}); saveAiChat(); aiBusy=true; renderAI();
+  const c=syncCfg(); let reply="", acts=[];
+  try{
+    const r=await fetch(SB_URL.replace(/\/+$/,"")+"/functions/v1/anime-ai",{method:"POST",headers:{"Content-Type":"application/json","apikey":SB_KEY},
+      body:JSON.stringify({code:c.code, messages:aiChat.slice(-16).map(m=>({role:m.role,text:m.text})), items:aiCompactItems()})});
+    const j=await r.json().catch(()=>({}));
+    if(j.error==="nokey"||j.error==="badkey"){ aiHasKey=false; reply = j.error==="badkey" ? "המפתח של גוגל לא עובד. בוא נגדיר אותו מחדש." : ""; }
+    else if(j.error==="quota") reply="הגעת למגבלת השימוש החינמית של גוגל לעכשיו. נסה שוב בעוד דקה (או מחר, אם זו המגבלה היומית).";
+    else if(j.error) reply="משהו השתבש: "+j.error;
+    else { reply=j.reply||""; acts=await aiApply(j.actions); }
+  }catch(e){ reply="אין חיבור כרגע. נסה שוב."; }
+  aiBusy=false;
+  if(reply||acts.length){ aiChat.push({role:"model",text:reply||"בוצע ✅",acts}); saveAiChat(); }
+  if(current.ai) renderAI();
 }
 
 /* ---------- התראות ---------- */
@@ -2606,6 +2720,7 @@ function renderSettings(){
       <div class="seg nofx" role="group"><button data-hn="0" aria-pressed="${!prefs.heNames}"><span dir="ltr">English</span></button><button data-hn="1" aria-pressed="${!!prefs.heNames}"><span>עברית</span></button></div>
       <p class="note">בחיפוש בעברית השמות תמיד יופיעו בעברית, ובעמוד של כל אנימה השם העברי מופיע מתחת לשם האנגלי.</p>`:""}</div>
     ${syncCardHTML()}
+    ${syncCfg()?`<div class="card"><h2>✨ עוזר AI</h2><p>${aiHasKey?"מחובר ל-Gemini של גוגל.":"עוד לא חובר. לחץ על ✨ למעלה כדי לחבר."}</p>${aiHasKey?`<button class="btn" id="aiKeyDel">החלף או הסר את המפתח</button>`:""}</div>`:""}
     <div class="card"><h2>${uiEn()?"Phone storage":"זיכרון בטלפון"}</h2><div id="memBox"><p class="note">${uiEn()?"Calculating…":"מחשב…"}</p></div></div>
     ${notifCardHTML().replace('style="margin-top:16px"','')}
     <div class="card"><h2>גיבוי</h2><p>שומר קובץ עם כל ${n} האנימות, הסטטוסים והציונים. שמור אותו בדרייב או שלח לעצמך. גיבוי אחרון: ${lb}.</p>
@@ -2638,6 +2753,8 @@ function renderSettings(){
   fillMemory();
   view.querySelectorAll("[data-th]").forEach(b=>b.onclick=()=>{ setTheme(b.dataset.th); view.querySelectorAll("[data-th]").forEach(x=>x.setAttribute("aria-pressed", x.dataset.th===prefs.theme)); });
   view.querySelectorAll("[data-lg]").forEach(b=>b.onclick=()=>setLang(b.dataset.lg));
+  const akd=$("#aiKeyDel"); if(akd) akd.onclick=async()=>{ try{ await aiSaveKey(""); toast("המפתח הוסר"); renderSettings(); }catch(e){ toast(e.message); } };
+  if(aiHasKey===null && syncCfg()) aiCheckKey().then(()=>{ if(current.tab==="settings" && !overlay()) renderSettings(); });
   view.querySelectorAll("[data-hn]").forEach(b=>b.onclick=()=>{ const v=b.dataset.hn==="1"; if(!!prefs.heNames===v) return; prefs.heNames=v; savePrefs(); applyHeNames(); renderSettings(); toast(v?"שמות האנימות יופיעו בעברית":"שמות האנימות יופיעו באנגלית"); });
   $("#bk").onclick = ()=>{
     const blob = new Blob([JSON.stringify({app:"anime-tracker",version:1,exported:new Date().toISOString(),...db},null,1)],{type:"application/json"});
