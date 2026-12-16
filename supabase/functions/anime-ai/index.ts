@@ -87,6 +87,7 @@ function syntaxErrors(files: Record<string, string>) {
   const scripts = [...files["index.html"].matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
   for (const sc of scripts) { try { new Function(sc); } catch (e) { errs.push("index.html: " + String(e).slice(0, 200)); } }
   try { new Function(files["i18n-en.js"]); } catch (e) { errs.push("i18n-en.js: " + String(e).slice(0, 200)); }
+  try { new Function(files["he-names.js"]); } catch (e) { errs.push("he-names.js: " + String(e).slice(0, 200)); }
   return errs;
 }
 async function geminiJSON(key: string, prompt: string, schema: any) {
@@ -99,7 +100,6 @@ async function geminiJSON(key: string, prompt: string, schema: any) {
     const t = await r.text();
     if (r.ok) { const j = JSON.parse(t); const txt = (j.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || "").join(""); return JSON.parse(txt); }
     last = `${r.status}: ${t.slice(0, 200)}`;
-    if (r.status === 400 && /thinking/i.test(t)) { /* ננסה את הדגם הבא */ }
   }
   throw new Error("Gemini: " + last);
 }
@@ -125,7 +125,7 @@ async function runJob(sb: any, job: any, gkey: string, token: string, testLog = 
       for (const e of out.edits || []) {
         if (!EDITABLE.includes(e.file)) { problems.push(`קובץ לא מורשה: ${e.file}`); continue; }
         const n = e.find ? work[e.file].split(e.find).length - 1 : 0;
-        if (n !== 1) { problems.push(`ב-${e.file} הקטע ${JSON.stringify(e.find.slice(0, 80))} נמצא ${n} פעמים (צריך בדיוק 1)`); continue; }
+        if (n !== 1) { problems.push(`ב-${e.file} הקטע ${JSON.stringify(String(e.find).slice(0, 80))} נמצא ${n} פעמים (צריך בדיוק 1)`); continue; }
         work[e.file] = work[e.file].replace(e.find, () => e.replace);
       }
       if (!(out.edits || []).length) { await upd({ status: "failed", summary: out.summary || "", message: out.summary || "לא נמצא שינוי לעשות" }); return; }
@@ -146,7 +146,7 @@ async function runJob(sb: any, job: any, gkey: string, token: string, testLog = 
     const c = await gh(token, "/git/commits", { method: "POST", body: JSON.stringify({ message: `AI: ${String(result.out.summary || job.request).slice(0, 120)}`, tree: t.sha, parents: [base] }) });
     const branch = `ai/${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "")}-${String(job.id).slice(0, 6)}`;
     await gh(token, "/git/refs", { method: "POST", body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: c.sha }) });
-    await upd({ status: "testing", branch, base_sha: base, commit_sha: c.sha, summary: result.out.summary || "" });
+    await upd({ status: "testing", branch, base_sha: base, commit_sha: c.sha, summary: result.out.summary || "", message: "" });
   } catch (e) {
     await upd({ status: "failed", message: "תקלה: " + String(e).slice(0, 250) });
   }
@@ -214,11 +214,11 @@ async function undoLast(sb: any, code: string, token: string) {
   if (!j) return { error: "אין שינוי של העוזר שאפשר לבטל." };
   const ref = await gh(token, "/git/ref/heads/main");
   const head = await gh(token, `/git/commits/${ref.object.sha}`);
-  if (!String(head.message).includes(j.branch)) return { error: "אחרי השינוי של העוזר היו עוד עדכונים, אז אי אפשר לבטל אוטומטית. בקש מהעוזר לשנות בחזרה." };
+  if (!String(head.message).includes(j.branch)) return { error: "אחרי השינוי של העוזר היו עוד עדכונים, אז אי אפשר לבטל אוטומטית. אפשר להשתמש ב'היסטוריית שינויים ושחזור'." };
   const prev = head.parents[0].sha;
   // הקבצים כמו לפני השינוי, אבל עם מספר גרסה חדש (כדי שהטלפון יטען את החזרה)
   const files: Record<string, string> = {};
-  for (const f of ["index.html", "i18n-en.js", "sw.js", "version.json"]) files[f] = await gh(token, `/contents/${f}?ref=${prev}`, {}, true);
+  for (const f of ["index.html", "i18n-en.js", "he-names.js", "sw.js", "version.json"]) files[f] = await gh(token, `/contents/${f}?ref=${prev}`, {}, true);
   const curV = Number((await gh(token, `/contents/version.json?ref=${ref.object.sha}`, {}, true)).match(/\d+/)?.[0] || 0);
   const prevV = Number(files["version.json"].match(/\d+/)?.[0] || 0);
   for (let v = prevV; v < curV; v++) bumpVersion(files);
@@ -276,7 +276,7 @@ Deno.serve(async (req) => {
 אתה יכול לשנות את הרשימה בעזרת הכלים. לפני פעולה על הרבה אנימות (יותר מ-5) או מחיקה, תאר מה תעשה ובקש אישור, אלא אם כבר אישר.
 כשמזכירים אנימה, השתמש בשם האנגלי שלה. אל תמציא מספרי אנימה: קח אותם מהרשימה או מ-search_anime.
 ${APP_GUIDE}
-${ghToken ? "אפשר לבקש ממך שינויים באפליקציה עצמה (עיצוב, טקסטים, כפתורים, מסכים): השתמש ב-change_app עם בקשה מפורטת. לפני כן, אם הבקשה לא ברורה, שאל שאלה אחת. אחרי שקראת לו, אמור לעמית שהשינוי בעבודה ושייקח כמה דקות (כתיבה + בדיקות), ושאם משהו לא יצא טוב יש כפתור ביטול. שינויים קטנים מצליחים הרבה יותר מגדולים - אם מבקשים משהו גדול, הצע לפרק לשלבים." : "שינויים בעיצוב או בקוד של האפליקציה עוד לא מחוברים; אם מבקשים, אמור שצריך ללחוץ למטה במסך העוזר על 'לאפשר שינויים באפליקציה' ולחבר GitHub."}
+${ghToken ? "אפשר לבקש ממך שינויים באפליקציה עצמה (עיצוב, טקסטים, כפתורים, מסכים, שמות בעברית): השתמש ב-change_app עם בקשה מפורטת. לפני כן, אם הבקשה לא ברורה, שאל שאלה אחת. אחרי שקראת לו, אמור לעמית שהשינוי בעבודה ושייקח כמה דקות (כתיבה + בדיקות), ושאם משהו לא יצא טוב יש כפתור ביטול ושחזור. שינויים קטנים מצליחים הרבה יותר מגדולים - אם מבקשים משהו גדול, הצע לפרק לשלבים. אתה לא יכול לשנות את הסנכרון, הקוד הנעול, השרת, ההתראות בשרת או את עצמך." : "שינויים בעיצוב או בקוד של האפליקציה עוד לא מחוברים; אם מבקשים, אמור שצריך ללחוץ למטה במסך העוזר על 'לאפשר שינויים באפליקציה' ולחבר GitHub."}
 הרשימה של עמית (מספר | שם | עמודה | פרקים שראה/סה"כ | סוג | שנה | ציון שלו | מצב שידור | ז'אנרים):
 ${lines.join("\n")}
 (סה"כ ${lines.length} אנימות. פרקים מוצגים רק כשלא ראה הכל.)
