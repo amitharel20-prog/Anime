@@ -26,6 +26,11 @@ jobs:
           python-version: "3.12"
       - name: Install test tools
         run: pip install playwright==1.63.0
+      - name: Only allowed files changed
+        run: |
+          git fetch -q origin main
+          bad=$(git diff --name-only origin/main...HEAD | grep -vE '^(index\.html|i18n-en\.js|he-names\.js|sw\.js|version\.json)$' || true)
+          if [ -n "$bad" ]; then echo "קבצים שהעוזר לא רשאי לשנות: $bad"; exit 1; fi
       - name: Run all tests
         run: ./tests/run.sh
       - name: Put the change live (merge into main)

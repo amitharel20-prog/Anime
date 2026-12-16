@@ -51,7 +51,22 @@ const TOOLS = [{
 
 // ---------- שינויי קוד: טיוטה בענף ai/... ← בדיקות ב-GitHub ← עולה לאתר רק אם הכל עבר ----------
 const REPO = "amitharel20-prog/Anime";
-const EDITABLE = ["index.html", "i18n-en.js"];
+const EDITABLE = ["index.html", "i18n-en.js", "he-names.js"];
+// אזורים מוגנים: העוזר לא יכול לגעת בהם (סנכרון, מפתחות, קוד נעילה, העוזר עצמו, הבדיקות)
+const PROTECTED = ["SB_URL", "SB_KEY", "SYNC_KEY", "function syncNow", "function rpc(", "pinHash", "function aiCall", "function aiApply", "function renderAI", "AI_KEY", "APP_VERSION", "serviceWorker.register"];
+function guardEdits(edits: any[], files: Record<string, string>) {
+  const problems: string[] = [];
+  for (const e of edits) {
+    const hit = PROTECTED.find(t => String(e.find).includes(t) || (String(e.replace).includes(t) !== String(e.find).includes(t)));
+    if (hit) problems.push(`אסור לשנות קוד שמכיל "${hit}" (אזור מוגן). מצא דרך אחרת בלי לגעת בו.`);
+  }
+  return problems;
+}
+function sizeProblems(work: Record<string, string>, orig: Record<string, string>) {
+  const p: string[] = [];
+  for (const f of EDITABLE) if (work[f].length < orig[f].length * 0.92) p.push(`${f} התקצר ביותר מ-8% - אסור למחוק חלקים גדולים מהאפליקציה.`);
+  return p;
+}
 async function gh(token: string, path: string, init: RequestInit = {}, raw = false) {
   const r = await fetch(`https://api.github.com/repos/${REPO}${path}`, { ...init, headers: { Authorization: `Bearer ${token}`, "User-Agent": "anime-ai", Accept: raw ? "application/vnd.github.raw" : "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", ...(init.body ? { "Content-Type": "application/json" } : {}) } });
   const t = await r.text();
@@ -89,18 +104,21 @@ async function geminiJSON(key: string, prompt: string, schema: any) {
   throw new Error("Gemini: " + last);
 }
 const EDIT_SCHEMA = { type: "object", properties: { summary: { type: "string" }, edits: { type: "array", items: { type: "object", properties: { file: { type: "string", enum: EDITABLE }, find: { type: "string" }, replace: { type: "string" } }, required: ["file", "find", "replace"] } } }, required: ["summary", "edits"] };
-async function runJob(sb: any, job: any, gkey: string, token: string) {
+async function runJob(sb: any, job: any, gkey: string, token: string, testLog = "") {
   const upd = (o: any) => sb.from("ai_jobs").update({ ...o, updated_at: new Date().toISOString() }).eq("id", job.id);
   try {
     const ref = await gh(token, "/git/ref/heads/main");
     const base = ref.object.sha;
     const files: Record<string, string> = {};
-    for (const f of [...EDITABLE, "sw.js", "AI_CODE_GUIDE.md"]) files[f] = await gh(token, `/contents/${f}?ref=${base}`, {}, true);
+    const want = [...EDITABLE, "sw.js", "AI_CODE_GUIDE.md"];
+    const got = await Promise.all(want.map(f => gh(token, `/contents/${f}?ref=${base}`, {}, true)));
+    want.forEach((f, i) => files[f] = got[i]);
     const orig = { ...files };
-    let feedback = "";
+    let feedback = testLog ? `\n\nניסיון קודם לבקשה הזאת נכשל בבדיקות האוטומטיות. זה סוף הפלט של הבדיקות - תקן את הסיבה:\n${testLog}` : "";
+    const needNames = /שם|שמות|עברית/.test(job.request);
     let result: any = null;
     for (let attempt = 0; attempt < 2; attempt++) {
-      const prompt = `אתה מתכנת שעורך אפליקציית ווב קיימת. בקשת המשתמש (עמית):\n"""${job.request}"""\n\n${files["AI_CODE_GUIDE.md"]}\n\nהחזר JSON: summary = משפט בעברית פשוטה על מה ששינית; edits = רשימת החלפות. בכל החלפה: find = קטע מדויק שמופיע בקובץ בדיוק פעם אחת (העתק אותו תו-בתו, כולל רווחים; קצר ככל האפשר אבל ייחודי), replace = הטקסט החדש במקומו.\nאל תשנה מספרי גרסה (זה נעשה אוטומטית). שינוי מינימלי שעושה בדיוק את מה שביקשו. אם הבקשה לא אפשרית או מסוכנת, החזר edits ריק ו-summary שמסביר למה.${feedback}\n\n===== index.html =====\n${files["index.html"]}\n\n===== i18n-en.js =====\n${files["i18n-en.js"]}`;
+      const prompt = `אתה מתכנת שעורך אפליקציית ווב קיימת. בקשת המשתמש (עמית):\n"""${job.request}"""\n\n${files["AI_CODE_GUIDE.md"]}\n\nהחזר JSON: summary = משפט בעברית פשוטה על מה ששינית; edits = רשימת החלפות. בכל החלפה: find = קטע מדויק שמופיע בקובץ בדיוק פעם אחת (העתק אותו תו-בתו, כולל רווחים; קצר ככל האפשר אבל ייחודי), replace = הטקסט החדש במקומו.\nאל תשנה מספרי גרסה (זה נעשה אוטומטית). שינוי מינימלי שעושה בדיוק את מה שביקשו. אם הבקשה לא אפשרית או מסוכנת, החזר edits ריק ו-summary שמסביר למה.${feedback}\n\n===== index.html =====\n${files["index.html"]}\n\n===== i18n-en.js =====\n${files["i18n-en.js"]}${needNames ? `\n\n===== he-names.js =====\n${files["he-names.js"]}` : ""}`;
       const out = await geminiJSON(gkey, prompt, EDIT_SCHEMA);
       const work: Record<string, string> = { ...orig };
       const problems: string[] = [];
@@ -111,6 +129,8 @@ async function runJob(sb: any, job: any, gkey: string, token: string) {
         work[e.file] = work[e.file].replace(e.find, () => e.replace);
       }
       if (!(out.edits || []).length) { await upd({ status: "failed", summary: out.summary || "", message: out.summary || "לא נמצא שינוי לעשות" }); return; }
+      problems.push(...guardEdits(out.edits || [], orig));
+      if (!problems.length) problems.push(...sizeProblems(work, orig));
       if (!problems.length) problems.push(...syntaxErrors(work));
       if (!problems.length) { result = { out, work }; break; }
       feedback = `\n\nבניסיון הקודם היו בעיות, תקן אותן:\n- ${problems.join("\n- ")}`;
@@ -131,8 +151,18 @@ async function runJob(sb: any, job: any, gkey: string, token: string) {
     await upd({ status: "failed", message: "תקלה: " + String(e).slice(0, 250) });
   }
 }
-async function refreshJobs(sb: any, code: string, token: string | null) {
-  const { data: jobs } = await sb.from("ai_jobs").select("*").eq("code", code).order("created_at", { ascending: false }).limit(5);
+async function failLog(token: string, runId: number) {
+  try {
+    const jobsR = await gh(token, `/actions/runs/${runId}/jobs`);
+    const jb = jobsR.jobs?.[0]; if (!jb) return "";
+    const r = await fetch(`https://api.github.com/repos/${REPO}/actions/jobs/${jb.id}/logs`, { headers: { Authorization: `Bearer ${token}`, "User-Agent": "anime-ai" } });
+    const t = await r.text();
+    const lines = t.split("\n").map(l => l.replace(/^\S+Z\s/, "")).filter(l => !/^##\[|^\s*$|agent-proxy|Downloading|Collecting|Installing/.test(l));
+    return lines.slice(-60).join("\n").slice(-4000);
+  } catch (_) { return ""; }
+}
+async function refreshJobs(sb: any, code: string, token: string | null, gkey: string | null = null) {
+  const { data: jobs } = await sb.from("ai_jobs").select("*").eq("code", code).order("created_at", { ascending: false }).limit(10);
   for (const j of jobs ?? []) {
     if (j.status === "editing" && Date.now() - Date.parse(j.updated_at) > 6 * 60e3) { j.status = "failed"; j.message = "העוזר לא סיים בזמן. נסה שוב."; await sb.from("ai_jobs").update({ status: j.status, message: j.message }).eq("id", j.id); }
     if (j.status === "testing" && token && j.branch) {
@@ -141,13 +171,42 @@ async function refreshJobs(sb: any, code: string, token: string | null) {
         const run = runs.workflow_runs?.[0];
         if (run && run.status === "completed") {
           if (run.conclusion === "success") { const ref = await gh(token, "/git/ref/heads/main"); j.status = "live"; j.merged_sha = ref.object.sha; j.message = ""; }
+          else if ((j.attempts || 0) < 1 && gkey) {
+            // ניסיון תיקון אוטומטי אחד: העוזר רואה למה הבדיקות נכשלו ומנסה שוב
+            const log = await failLog(token, run.id);
+            j.status = "editing"; j.message = "הבדיקות מצאו בעיה - העוזר מתקן ומנסה שוב…"; j.attempts = (j.attempts || 0) + 1;
+            await sb.from("ai_jobs").update({ status: j.status, message: j.message, attempts: j.attempts, updated_at: new Date().toISOString() }).eq("id", j.id);
+            try { await gh(token, `/git/refs/heads/${j.branch}`, { method: "DELETE" }); } catch (_) { /* */ }
+            // @ts-ignore EdgeRuntime
+            EdgeRuntime.waitUntil(runJob(sb, j, gkey, token, log));
+            continue;
+          }
           else { j.status = "failed"; j.message = "הבדיקות מצאו בעיה, אז השינוי לא עלה. האתר לא השתנה."; try { const jobsR = await gh(token, `/actions/runs/${run.id}/jobs`); const st = jobsR.jobs?.[0]?.steps?.find((s: any) => s.conclusion === "failure"); if (st) j.message += ` (נכשל בשלב: ${st.name})`; } catch (_) { /* */ } }
           await sb.from("ai_jobs").update({ status: j.status, merged_sha: j.merged_sha, message: j.message, updated_at: new Date().toISOString() }).eq("id", j.id);
         }
       } catch (_) { /* ננסה בפעם הבאה */ }
     }
   }
-  return (jobs ?? []).map((j: any) => ({ id: j.id, request: j.request, status: j.status, summary: j.summary, message: j.message, at: j.created_at }));
+  return (jobs ?? []).map((j: any) => ({ id: j.id, request: j.request, status: j.status, summary: j.summary, message: j.message, at: j.created_at, restorable: !!j.base_sha && (j.status === "live" || j.status === "undone") }));
+}
+// שחזור: האפליקציה חוזרת בדיוק למצב שהיה לפני שינוי מסוים של העוזר (עם מספר גרסה חדש)
+async function restoreBefore(sb: any, code: string, token: string, jobId: string) {
+  const { data: j } = await sb.from("ai_jobs").select("*").eq("code", code).eq("id", jobId).maybeSingle();
+  if (!j?.base_sha) return { error: "לא מצאתי את נקודת השחזור." };
+  const ref = await gh(token, "/git/ref/heads/main");
+  const files: Record<string, string> = {};
+  for (const f of ["index.html", "i18n-en.js", "he-names.js", "sw.js", "version.json"]) files[f] = await gh(token, `/contents/${f}?ref=${j.base_sha}`, {}, true);
+  const curV = Number((await gh(token, `/contents/version.json?ref=${ref.object.sha}`, {}, true)).match(/\d+/)?.[0] || 0);
+  const oldV = Number(files["version.json"].match(/\d+/)?.[0] || 0);
+  for (let v = oldV; v <= curV; v++) bumpVersion(files);
+  const headCommit = await gh(token, `/git/commits/${ref.object.sha}`);
+  const tree: any[] = [];
+  for (const f of Object.keys(files)) { const b = await gh(token, "/git/blobs", { method: "POST", body: JSON.stringify({ content: files[f], encoding: "utf-8" }) }); tree.push({ path: f, mode: "100644", type: "blob", sha: b.sha }); }
+  const t = await gh(token, "/git/trees", { method: "POST", body: JSON.stringify({ base_tree: headCommit.tree.sha, tree }) });
+  const c = await gh(token, "/git/commits", { method: "POST", body: JSON.stringify({ message: `Restore app to before AI change ${j.branch}`, tree: t.sha, parents: [ref.object.sha] }) });
+  await gh(token, "/git/refs/heads/main", { method: "PATCH", body: JSON.stringify({ sha: c.sha }) });
+  await sb.from("ai_jobs").update({ status: "undone", updated_at: new Date().toISOString() }).eq("code", code).in("status", ["live"]).gte("created_at", j.created_at);
+  return { ok: true };
 }
 async function undoLast(sb: any, code: string, token: string) {
   const { data: jobs } = await sb.from("ai_jobs").select("*").eq("code", code).eq("status", "live").order("created_at", { ascending: false }).limit(1);
@@ -194,7 +253,8 @@ Deno.serve(async (req) => {
     try { const r = await gh(ghToken, ""); return json({ ok: !!r.permissions?.push, error: r.permissions?.push ? "" : "למפתח אין הרשאת כתיבה (Contents: Read and write)" }); }
     catch (e) { return json({ ok: false, error: String(e).slice(0, 200) }); }
   }
-  if (body.action === "jobs") return json({ jobs: await refreshJobs(sb, code, ghToken), github: !!ghToken });
+  if (body.action === "jobs") return json({ jobs: await refreshJobs(sb, code, ghToken, key || null), github: !!ghToken });
+  if (body.action === "restore") { if (!ghToken) return json({ error: "אין מפתח GitHub" }); try { return json(await restoreBefore(sb, code, ghToken, String(body.job || ""))); } catch (e) { return json({ error: String(e).slice(0, 200) }); } }
   if (body.action === "undo") { if (!ghToken) return json({ error: "אין מפתח GitHub" }); try { return json(await undoLast(sb, code, ghToken)); } catch (e) { return json({ error: String(e).slice(0, 200) }); } }
   if (!key) return json({ error: "nokey" }, 400);
 

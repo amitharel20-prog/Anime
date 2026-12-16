@@ -438,6 +438,9 @@ header.top{background:linear-gradient(180deg,var(--surface),var(--bg))}
 .aisug button{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:16px;padding:6px 12px;font:inherit;font-size:14px}
 .aisteps{padding-inline-start:20px;line-height:1.7}
 .aijob{margin:0}.aijob .note{margin-top:4px}
+.aihist{margin-top:8px;display:flex;flex-direction:column;gap:8px}
+.aihrow{display:flex;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:8px}
+.aihrow .btn{flex:none;font-size:13px;padding:6px 10px}
 .themebtn[hidden],.langbtn[hidden]{display:none}
 header.top .bellbtn{margin-inline-start:auto}
 .langbtn{flex:none;margin-inline-start:auto;width:40px;height:40px;border:1px solid var(--line);background:var(--surface);border-radius:50%;font-weight:800;font-size:13px;color:var(--fg)}
@@ -550,8 +553,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=141"></script>
-<script src="i18n-en.js?v=141"></script>
+<script src="he-names.js?v=142"></script>
+<script src="i18n-en.js?v=142"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -578,7 +581,7 @@ function load(){
 let db = load();
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 141;
+const APP_VERSION = 142;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -1490,7 +1493,7 @@ function fireworks(){
 /* ---------- עוזר AI (Gemini, במפתח של המשתמש; עובר דרך השרת ב-Supabase) ---------- */
 const AI_KEY = KEY+".ai";
 let aiChat = (()=>{ try{ return JSON.parse(localStorage.getItem(AI_KEY))||[]; }catch(e){ return []; } })();
-let aiBusy=false, aiHasKey=null, aiHasGh=false, aiJobs=[], aiJobT=0, aiGhOpen=false;
+let aiBusy=false, aiHasKey=null, aiHasGh=false, aiJobs=[], aiJobT=0, aiGhOpen=false, aiHistOpen=false;
 function saveAiChat(){ aiChat=aiChat.slice(-40); try{ localStorage.setItem(AI_KEY, JSON.stringify(aiChat)); }catch(e){} }
 async function aiCheckKey(){ const c=syncCfg(); if(!c) return false; try{ const r=await rpc(c,"ai_status",{p_code:c.code}); aiHasKey=!!(r&&r.gemini); aiHasGh=!!(r&&r.github); }catch(e){ if(aiHasKey===null) aiHasKey=false; } return aiHasKey; }
 async function aiSaveKey(k, kind="gemini"){ const c=syncCfg(); await rpc(c,"set_ai_key",{p_code:c.code,p_kind:kind,p_key:k}); if(kind==="gemini") aiHasKey=!!k; else aiHasGh=!!k; }
@@ -1508,12 +1511,18 @@ async function aiFetchJobs(){
 function aiJobHTML(){
   const j=aiJobs[0];
   if(!j || (Date.now()-Date.parse(j.at)>36*3600e3 && !["editing","testing"].includes(j.status))) return `<div id="aiJobBox"></div>`;
-  const st={editing:["✍️","העוזר כותב את השינוי…"],testing:["🧪","בודק שהכל עובד (כמה דקות)…"],live:["✅","השינוי עלה לאתר! סגור ופתח את האפליקציה כדי לראות."],failed:["❌","השינוי לא עלה."],undone:["↩️","השינוי בוטל, האפליקציה חזרה לקודמת."]}[j.status]||["•",j.status];
+  const st={editing:[j.message?"🔧":"✍️",j.message?"העוזר מתקן ומנסה שוב…":"העוזר כותב את השינוי…"],testing:["🧪","בודק שהכל עובד (כמה דקות)…"],live:["✅","השינוי עלה לאתר! סגור ופתח את האפליקציה כדי לראות."],failed:["❌","השינוי לא עלה."],undone:["↩️","השינוי בוטל, האפליקציה חזרה לקודמת."]}[j.status]||["•",j.status];
   return `<div id="aiJobBox" class="card aijob"><b>${st[0]} ${esc(st[1])}</b>
     <div class="note">הבקשה: ${esc(j.request)}</div>${j.summary?`<div class="note">מה שונה: ${esc(j.summary)}</div>`:""}${j.message?`<div class="note">${esc(j.message)}</div>`:""}
-    ${j.status==="live"?`<button class="btn" id="aiUndo" style="margin-top:8px">↩️ בטל את השינוי</button>`:""}</div>`;
+    ${j.status==="live"?`<button class="btn" id="aiUndo" style="margin-top:8px">↩️ בטל את השינוי</button>`:""}
+    ${aiJobs.some(x=>x.restorable)?`<div style="margin-top:8px"><button class="linkbtn" id="aiHist">📜 היסטוריית שינויים ושחזור</button></div>`:""}
+    ${aiHistOpen?`<div class="aihist">${aiJobs.filter(x=>x.restorable).map(x=>`<div class="aihrow"><div><b>${esc(x.summary||x.request)}</b><div class="note">${new Date(x.at).toLocaleString("he-IL",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"})} · ${x.status==="live"?"באוויר":"בוטל"}</div></div><button class="btn" data-restore="${esc(x.id)}">החזר למצב שלפני</button></div>`).join("")}<p class="note">"החזר למצב שלפני" מחזיר את האפליקציה בדיוק למצב שהיה לפני השינוי הזה (וגם מבטל את כל השינויים של העוזר שבאו אחריו).</p></div>`:""}</div>`;
 }
-function bindJobBox(){ const u=$("#aiUndo"); if(u) u.onclick=async()=>{ if(!confirmUndo()) return; u.disabled=true; u.textContent="מבטל…"; const r=await aiCall({action:"undo"}); if(r.error){ toast(r.error); u.disabled=false; u.textContent="↩️ בטל את השינוי"; } else { toast("בוטל ✅ בעוד דקה-שתיים האפליקציה תחזור לקודמת"); aiFetchJobs(); } }; }
+function bindJobBox(){
+  const h=$("#aiHist"); if(h) h.onclick=()=>{ aiHistOpen=!aiHistOpen; const box=$("#aiJobBox"); if(box) box.outerHTML=aiJobHTML(); bindJobBox(); };
+  document.querySelectorAll("[data-restore]").forEach(b=>b.onclick=async()=>{ if(!confirmRestore()) return; b.disabled=true; b.textContent="משחזר…"; const r=await aiCall({action:"restore",job:b.dataset.restore}); if(r.error){ toast(r.error); b.disabled=false; b.textContent="החזר למצב שלפני"; } else { toast("שוחזר ✅ בעוד דקה-שתיים סגור ופתח את האפליקציה"); aiHistOpen=false; aiFetchJobs(); } });
+  const u=$("#aiUndo"); if(u) u.onclick=async()=>{ if(!confirmUndo()) return; u.disabled=true; u.textContent="מבטל…"; const r=await aiCall({action:"undo"}); if(r.error){ toast(r.error); u.disabled=false; u.textContent="↩️ בטל את השינוי"; } else { toast("בוטל ✅ בעוד דקה-שתיים האפליקציה תחזור לקודמת"); aiFetchJobs(); } }; }
+function confirmRestore(){ try{ return window.confirm("להחזיר את האפליקציה למצב שהיה לפני השינוי הזה?"); }catch(e){ return true; } }
 function confirmUndo(){ try{ return window.confirm("לבטל את השינוי האחרון של העוזר?"); }catch(e){ return true; } }
 function aiGhSetupHTML(){
   return `<div class="card"><h2>🔧 חיבור לשינויים באפליקציה</h2>

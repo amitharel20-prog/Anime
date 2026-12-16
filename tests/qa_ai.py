@@ -61,8 +61,9 @@ def sb2(route):
     if "set_ai_key" in u: (st.__setitem__("key",True) if "gemini" in (route.request.post_data or "") else None); return route.fulfill(status=200,headers={**CH,"content-type":"application/json"},body="true")
     if "anime-ai" in u:
         body=json.loads(route.request.post_data)
-        if body.get("action")=="jobs": return route.fulfill(status=200,headers={**CH,"content-type":"application/json"},body=json.dumps({"github":st.get("gh",False),"jobs":[{"id":"j1","request":"להגדיל את הפוסטרים","status":st.get("job","live"),"summary":"הפוסטרים ברשימה גדולים יותר","message":"","at":"2099-01-01T00:00:00Z"}]}))
+        if body.get("action")=="jobs": return route.fulfill(status=200,headers={**CH,"content-type":"application/json"},body=json.dumps({"github":st.get("gh",False),"jobs":[{"id":"j1","request":"להגדיל את הפוסטרים","status":st.get("job","live"),"summary":"הפוסטרים ברשימה גדולים יותר","message":"","at":"2099-01-01T00:00:00Z","restorable":True}]}))
         if body.get("action")=="check_github": st["gh"]=True; return route.fulfill(status=200,headers={**CH,"content-type":"application/json"},body=json.dumps({"ok":True}))
+        if body.get("action")=="restore": st["restored"]=body.get("job"); return route.fulfill(status=200,headers={**CH,"content-type":"application/json"},body=json.dumps({"ok":True}))
         if body.get("action")=="undo": st["job"]="undone"; return route.fulfill(status=200,headers={**CH,"content-type":"application/json"},body=json.dumps({"ok":True}))
         st["calls"]+=1
         chk(len(body["items"])>5 and body["messages"][-1]["role"]=="user", "bad ai request body")
@@ -91,6 +92,10 @@ with sync_playwright() as p:
     pg.on("dialog", lambda d: d.accept())
     pg.click("#aiUndo"); pg.wait_for_timeout(1500)
     chk(st.get("job")=="undone" and "בוטל" in pg.inner_text("#aiJobBox"), "undo flow failed")
+    pg.click("#aiHist"); pg.wait_for_timeout(300)
+    chk(pg.locator("[data-restore]").count()==1, "history list missing")
+    pg.click("[data-restore]"); pg.wait_for_timeout(1000)
+    chk(st.get("restored")=="j1", "restore flow failed")
     pg.click("#aiGhBtn"); pg.wait_for_timeout(400)
     chk(pg.locator("#aiGhIn").count()==1, "github setup missing")
     pg.fill("#aiGhIn","github_pat_TESTTOKEN0123456789abcdefghijkl"); pg.click("#aiGhSave"); pg.wait_for_timeout(1200)
