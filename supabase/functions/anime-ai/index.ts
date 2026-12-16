@@ -90,21 +90,34 @@ function syntaxErrors(files: Record<string, string>) {
   try { new Function(files["he-names.js"]); } catch (e) { errs.push("he-names.js: " + String(e).slice(0, 200)); }
   return errs;
 }
-async function geminiJSON(key: string, prompt: string, schema: any) {
+async function geminiJSON(key: string, prompt: string, schema: any, deadline: number) {
+  // הדגם המהיר (lite) עונה בשניות גם על כל הקוד; הדגם הכבד לוקח יותר מהזמן שהשרת מרשה
   let last = "";
-  for (const model of ["gemini-flash-latest", "gemini-flash-lite-latest"]) {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, responseMimeType: "application/json", responseSchema: schema, thinkingConfig: { thinkingLevel: "low" } } }),
-    });
-    const t = await r.text();
-    if (r.ok) { const j = JSON.parse(t); const txt = (j.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || "").join(""); return JSON.parse(txt); }
-    last = `${r.status}: ${t.slice(0, 200)}`;
+  const tries: [string, string][] = [["gemini-flash-lite-latest", "minimal"], ["gemini-flash-lite-latest", "low"], ["gemini-flash-lite-latest", "minimal"], ["gemini-flash-lite-latest", "low"]];
+  for (let i = 0; i < tries.length; i++) {
+    const [model, think] = tries[i];
+    if (last) await new Promise(res => setTimeout(res, 4000 * i));
+    const left = deadline - Date.now();
+    if (left < 15000) break;
+    const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), Math.min(left - 5000, 60000));
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key }, signal: ac.signal,
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, responseMimeType: "application/json", responseSchema: schema, thinkingConfig: { thinkingLevel: think } } }),
+      });
+      const t = await r.text();
+      if (r.ok) { const j = JSON.parse(t); const txt = (j.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || "").join(""); return JSON.parse(txt); }
+      last = `${r.status}: ${t.slice(0, 200)}`;
+      if (r.status === 401 || r.status === 403) break;
+    } catch (e) { last = String(e).includes("abort") ? "timeout" : String(e).slice(0, 200); }
+    finally { clearTimeout(tm); }
   }
+  if (/503|UNAVAILABLE|high demand|timeout/i.test(last) || !last) throw new Error("השרת של גוגל עמוס כרגע. נסה שוב בעוד כמה דקות.");
   throw new Error("Gemini: " + last);
 }
 const EDIT_SCHEMA = { type: "object", properties: { summary: { type: "string" }, edits: { type: "array", items: { type: "object", properties: { file: { type: "string", enum: EDITABLE }, find: { type: "string" }, replace: { type: "string" } }, required: ["file", "find", "replace"] } } }, required: ["summary", "edits"] };
 async function runJob(sb: any, job: any, gkey: string, token: string, testLog = "") {
+  const deadline = Date.now() + 125000; // השרת עוצר משימה אחרי 150 שניות
   const upd = (o: any) => sb.from("ai_jobs").update({ ...o, updated_at: new Date().toISOString() }).eq("id", job.id);
   try {
     const ref = await gh(token, "/git/ref/heads/main");
@@ -117,9 +130,10 @@ async function runJob(sb: any, job: any, gkey: string, token: string, testLog = 
     let feedback = testLog ? `\n\nניסיון קודם לבקשה הזאת נכשל בבדיקות האוטומטיות. זה סוף הפלט של הבדיקות - תקן את הסיבה:\n${testLog}` : "";
     const needNames = /שם|שמות|עברית/.test(job.request);
     let result: any = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt && deadline - Date.now() < 30000) break;
       const prompt = `אתה מתכנת שעורך אפליקציית ווב קיימת. בקשת המשתמש (עמית):\n"""${job.request}"""\n\n${files["AI_CODE_GUIDE.md"]}\n\nהחזר JSON: summary = משפט בעברית פשוטה על מה ששינית; edits = רשימת החלפות. בכל החלפה: find = קטע מדויק שמופיע בקובץ בדיוק פעם אחת (העתק אותו תו-בתו, כולל רווחים; קצר ככל האפשר אבל ייחודי), replace = הטקסט החדש במקומו.\nאל תשנה מספרי גרסה (זה נעשה אוטומטית). שינוי מינימלי שעושה בדיוק את מה שביקשו. אם הבקשה לא אפשרית או מסוכנת, החזר edits ריק ו-summary שמסביר למה.${feedback}\n\n===== index.html =====\n${files["index.html"]}\n\n===== i18n-en.js =====\n${files["i18n-en.js"]}${needNames ? `\n\n===== he-names.js =====\n${files["he-names.js"]}` : ""}`;
-      const out = await geminiJSON(gkey, prompt, EDIT_SCHEMA);
+      const out = await geminiJSON(gkey, prompt, EDIT_SCHEMA, deadline);
       const work: Record<string, string> = { ...orig };
       const problems: string[] = [];
       for (const e of out.edits || []) {
@@ -148,7 +162,7 @@ async function runJob(sb: any, job: any, gkey: string, token: string, testLog = 
     await gh(token, "/git/refs", { method: "POST", body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: c.sha }) });
     await upd({ status: "testing", branch, base_sha: base, commit_sha: c.sha, summary: result.out.summary || "", message: "" });
   } catch (e) {
-    await upd({ status: "failed", message: "תקלה: " + String(e).slice(0, 250) });
+    await upd({ status: "failed", message: String(e).includes("עמוס") ? String(e).replace(/^Error: /, "") : "תקלה: " + String(e).slice(0, 250) });
   }
 }
 async function failLog(token: string, runId: number) {
@@ -164,7 +178,7 @@ async function failLog(token: string, runId: number) {
 async function refreshJobs(sb: any, code: string, token: string | null, gkey: string | null = null) {
   const { data: jobs } = await sb.from("ai_jobs").select("*").eq("code", code).order("created_at", { ascending: false }).limit(10);
   for (const j of jobs ?? []) {
-    if (j.status === "editing" && Date.now() - Date.parse(j.updated_at) > 6 * 60e3) { j.status = "failed"; j.message = "העוזר לא סיים בזמן. נסה שוב."; await sb.from("ai_jobs").update({ status: j.status, message: j.message }).eq("id", j.id); }
+    if (j.status === "editing" && Date.now() - Date.parse(j.updated_at) > 3 * 60e3) { j.status = "failed"; j.message = "העוזר לא סיים בזמן. נסה שוב."; await sb.from("ai_jobs").update({ status: j.status, message: j.message }).eq("id", j.id); }
     if (j.status === "testing" && token && j.branch) {
       try {
         const runs = await gh(token, `/actions/runs?branch=${encodeURIComponent(j.branch)}&per_page=1`);
@@ -293,6 +307,8 @@ ${stats}
   const timing: any[] = [];
   const callGemini = async () => {
     let last = "";
+    for (let pass = 0; pass < 3; pass++) {
+    if (pass) { if (!/503|UNAVAILABLE|high demand/i.test(last)) break; await new Promise(res => setTimeout(res, 3000 * pass)); }
     for (const model of models) {
       for (const tc of [think === "none" ? null : { thinkingLevel: think }, null]) {
         const t0 = Date.now();
@@ -307,6 +323,7 @@ ${stats}
         if (r.status === 401 || r.status === 403) throw new Error(last); // מפתח לא תקין
         if (!(r.status === 400 && tc && /thinking/i.test(t))) break; // 400 על ההגדרה של החשיבה → ננסה בלעדיה
       }
+    }
     }
     throw new Error(last);
   };
