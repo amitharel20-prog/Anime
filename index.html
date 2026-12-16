@@ -549,8 +549,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=136"></script>
-<script src="i18n-en.js?v=136"></script>
+<script src="he-names.js?v=137"></script>
+<script src="i18n-en.js?v=137"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -577,7 +577,7 @@ function load(){
 let db = load();
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 136;
+const APP_VERSION = 137;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -1499,7 +1499,7 @@ function aiSetupHTML(){
     <ol class="aisteps">
       <li>לחץ על <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">הקישור הזה</a> והתחבר עם חשבון הגוגל שלך.</li>
       <li>לחץ <b>Create API key</b> (אם שואלים על פרויקט, בחר את מה שמוצע או צור חדש).</li>
-      <li>לחץ על סמל ההעתקה ליד המפתח שנוצר (מתחיל ב-AIza).</li>
+      <li>לחץ על סמל ההעתקה ליד המפתח שנוצר (מתחיל ב-AIza או ב-AQ.).</li>
       <li>חזור לכאן, הדבק למטה ולחץ שמור.</li>
     </ol>
     <input id="aiKeyIn" type="password" placeholder="הדבק כאן את המפתח" autocomplete="off" style="width:100%;margin:8px 0">
@@ -1547,7 +1547,7 @@ function renderAI(){
   if(aiHasKey===null){ view.innerHTML=`<div class="empty">טוען…</div>`; aiCheckKey().then(()=>{ if(current.ai) renderAI(); }); return; }
   if(!aiHasKey){
     view.innerHTML=aiSetupHTML();
-    $("#aiKeySave").onclick=async()=>{ const k=$("#aiKeyIn").value.trim(); if(!/^AIza[\w-]{20,}$/.test(k)){ toast("זה לא נראה כמו מפתח של גוגל (מתחיל ב-AIza)"); return; }
+    $("#aiKeySave").onclick=async()=>{ const k=$("#aiKeyIn").value.trim(); if(!/^(AIza|AQ\.)[\w.-]{15,}$/.test(k)){ toast("זה לא נראה כמו מפתח של גוגל (מתחיל ב-AIza או ב-AQ.)"); return; }
       $("#aiKeySave").disabled=true; try{ await aiSaveKey(k); toast("נשמר ✅"); renderAI(); }catch(e){ toast("לא הצלחתי לשמור: "+e.message); $("#aiKeySave").disabled=false; } };
     return;
   }
