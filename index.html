@@ -437,6 +437,7 @@ header.top{background:linear-gradient(180deg,var(--surface),var(--bg))}
 .aisug{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 4px}
 .aisug button{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:16px;padding:6px 12px;font:inherit;font-size:14px}
 .aisteps{padding-inline-start:20px;line-height:1.7}
+.aijob{margin:0}.aijob .note{margin-top:4px}
 .themebtn[hidden],.langbtn[hidden]{display:none}
 header.top .bellbtn{margin-inline-start:auto}
 .langbtn{flex:none;margin-inline-start:auto;width:40px;height:40px;border:1px solid var(--line);background:var(--surface);border-radius:50%;font-weight:800;font-size:13px;color:var(--fg)}
@@ -549,8 +550,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=138"></script>
-<script src="i18n-en.js?v=138"></script>
+<script src="he-names.js?v=139"></script>
+<script src="i18n-en.js?v=139"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -577,7 +578,7 @@ function load(){
 let db = load();
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 138;
+const APP_VERSION = 139;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -1489,10 +1490,44 @@ function fireworks(){
 /* ---------- עוזר AI (Gemini, במפתח של המשתמש; עובר דרך השרת ב-Supabase) ---------- */
 const AI_KEY = KEY+".ai";
 let aiChat = (()=>{ try{ return JSON.parse(localStorage.getItem(AI_KEY))||[]; }catch(e){ return []; } })();
-let aiBusy=false, aiHasKey=null;
+let aiBusy=false, aiHasKey=null, aiHasGh=false, aiJobs=[], aiJobT=0, aiGhOpen=false;
 function saveAiChat(){ aiChat=aiChat.slice(-40); try{ localStorage.setItem(AI_KEY, JSON.stringify(aiChat)); }catch(e){} }
-async function aiCheckKey(){ const c=syncCfg(); if(!c) return false; try{ const r=await rpc(c,"ai_status",{p_code:c.code}); aiHasKey=!!(r&&r.gemini); }catch(e){ if(aiHasKey===null) aiHasKey=false; } return aiHasKey; }
-async function aiSaveKey(k){ const c=syncCfg(); await rpc(c,"set_ai_key",{p_code:c.code,p_kind:"gemini",p_key:k}); aiHasKey=!!k; }
+async function aiCheckKey(){ const c=syncCfg(); if(!c) return false; try{ const r=await rpc(c,"ai_status",{p_code:c.code}); aiHasKey=!!(r&&r.gemini); aiHasGh=!!(r&&r.github); }catch(e){ if(aiHasKey===null) aiHasKey=false; } return aiHasKey; }
+async function aiSaveKey(k, kind="gemini"){ const c=syncCfg(); await rpc(c,"set_ai_key",{p_code:c.code,p_kind:kind,p_key:k}); if(kind==="gemini") aiHasKey=!!k; else aiHasGh=!!k; }
+async function aiCall(body){ const c=syncCfg(); const r=await fetch(SB_URL.replace(/\/+$/,"")+"/functions/v1/anime-ai",{method:"POST",headers:{"Content-Type":"application/json","apikey":SB_KEY},body:JSON.stringify({code:c.code,...body})}); return r.json().catch(()=>({error:"תשובה לא תקינה מהשרת"})); }
+// שינויים באפליקציה: מצב העבודה (כותב ← בודק ← באוויר / נכשל)
+async function aiFetchJobs(){
+  clearTimeout(aiJobT);
+  try{ const j=await aiCall({action:"jobs"}); if(j.jobs){ const prev=Object.fromEntries(aiJobs.map(x=>[x.id,x.status])); aiJobs=j.jobs; aiHasGh=!!j.github;
+    for(const x of aiJobs){ const was=prev[x.id]; if(was==="editing"||was==="testing"){ if(x.status==="live") toast("✅ השינוי עלה לאתר. סגור ופתח את האפליקציה כדי לראות"); else if(x.status==="failed") toast("❌ השינוי לא עלה – האתר לא השתנה"); } } } }catch(e){}
+  if(current.ai){ const box=$("#aiJobBox"); if(box) box.outerHTML=aiJobHTML(); bindJobBox(); }
+  if(aiJobs.some(x=>x.status==="editing"||x.status==="testing")) aiJobT=setTimeout(()=>{ if(current.ai) aiFetchJobs(); }, 8000);
+}
+function aiJobHTML(){
+  const j=aiJobs[0];
+  if(!j || (Date.now()-Date.parse(j.at)>36*3600e3 && !["editing","testing"].includes(j.status))) return `<div id="aiJobBox"></div>`;
+  const st={editing:["✍️","העוזר כותב את השינוי…"],testing:["🧪","בודק שהכל עובד (כמה דקות)…"],live:["✅","השינוי עלה לאתר! סגור ופתח את האפליקציה כדי לראות."],failed:["❌","השינוי לא עלה."],undone:["↩️","השינוי בוטל, האפליקציה חזרה לקודמת."]}[j.status]||["•",j.status];
+  return `<div id="aiJobBox" class="card aijob"><b>${st[0]} ${esc(st[1])}</b>
+    <div class="note">הבקשה: ${esc(j.request)}</div>${j.summary?`<div class="note">מה שונה: ${esc(j.summary)}</div>`:""}${j.message?`<div class="note">${esc(j.message)}</div>`:""}
+    ${j.status==="live"?`<button class="btn" id="aiUndo" style="margin-top:8px">↩️ בטל את השינוי</button>`:""}</div>`;
+}
+function bindJobBox(){ const u=$("#aiUndo"); if(u) u.onclick=async()=>{ if(!confirmUndo()) return; u.disabled=true; u.textContent="מבטל…"; const r=await aiCall({action:"undo"}); if(r.error){ toast(r.error); u.disabled=false; u.textContent="↩️ בטל את השינוי"; } else { toast("בוטל ✅ בעוד דקה-שתיים האפליקציה תחזור לקודמת"); aiFetchJobs(); } }; }
+function confirmUndo(){ try{ return window.confirm("לבטל את השינוי האחרון של העוזר?"); }catch(e){ return true; } }
+function aiGhSetupHTML(){
+  return `<div class="card"><h2>🔧 חיבור לשינויים באפליקציה</h2>
+    <p>כדי שהעוזר יוכל לשנות את האפליקציה עצמה צריך "מפתח" מ-GitHub (שם שמור הקוד של האפליקציה):</p>
+    <ol class="aisteps">
+      <li>לחץ על <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">הקישור הזה</a> והתחבר ל-GitHub.</li>
+      <li>ב-<b>Token name</b> כתוב: anime-ai. ב-<b>Expiration</b> בחר את התקופה הכי ארוכה (או No expiration אם יש).</li>
+      <li>ב-<b>Repository access</b> בחר <b>Only select repositories</b> ובחר את <b>Anime</b>.</li>
+      <li>ב-<b>Permissions</b> ← Repository permissions: ליד <b>Contents</b> בחר <b>Read and write</b>, וליד <b>Actions</b> בחר <b>Read-only</b>.</li>
+      <li>למטה לחץ <b>Generate token</b>, ואז העתק את המפתח (מתחיל ב-github_pat_).</li>
+      <li>חזור לכאן, הדבק ולחץ שמור.</li>
+    </ol>
+    <input id="aiGhIn" type="password" placeholder="הדבק כאן את המפתח של GitHub" autocomplete="off" style="width:100%;margin:8px 0">
+    <button class="btn primary" id="aiGhSave" style="width:100%">שמור</button>
+    <p class="note">המפתח מאפשר גישה רק לקוד של האפליקציה הזאת, ונשמר בשרת ולא בטלפון.</p></div>`;
+}
 function aiSetupHTML(){
   return `<div class="card"><h2>✨ חיבור העוזר</h2>
     <p>העוזר משתמש ב-Gemini של גוגל, בחינם. צריך פעם אחת "מפתח" מגוגל:</p>
@@ -1551,19 +1586,32 @@ function renderAI(){
       $("#aiKeySave").disabled=true; try{ await aiSaveKey(k); toast("נשמר ✅"); renderAI(); }catch(e){ toast("לא הצלחתי לשמור: "+e.message); $("#aiKeySave").disabled=false; } };
     return;
   }
+  if(aiGhOpen){
+    view.innerHTML=aiGhSetupHTML();
+    $("#aiGhSave").onclick=async()=>{ const k=$("#aiGhIn").value.trim(); if(!/^(github_pat_|ghp_)\w{20,}$/.test(k)){ toast("זה לא נראה כמו מפתח של GitHub (מתחיל ב-github_pat_)"); return; }
+      const b=$("#aiGhSave"); b.disabled=true; b.textContent="בודק…";
+      try{ await aiSaveKey(k,"github"); const r=await aiCall({action:"check_github"});
+        if(r.ok){ toast("מחובר ✅ עכשיו אפשר לבקש מהעוזר שינויים באפליקציה"); aiGhOpen=false; renderAI(); }
+        else { toast("המפתח לא עובד: "+(r.error||"")); b.disabled=false; b.textContent="שמור"; } }
+      catch(e){ toast("לא הצלחתי לשמור: "+e.message); b.disabled=false; b.textContent="שמור"; } };
+    return;
+  }
   const SUG=["מה כדאי לי לראות הערב?","מה יוצא בקרוב מהרשימה שלי?","כמה אנימות ראיתי השנה?","תמליץ לי על משהו כמו הסדרה האחרונה שסיימתי"];
   const msgs=aiChat.map(m=>`<div class="aimsg ${m.role==="user"?"u":"a"}">${esc(m.text)}${m.acts&&m.acts.length?`<span class="acts">${m.acts.map(esc).join("<br>")}</span>`:""}</div>`).join("");
   view.innerHTML=`<div class="aichat" id="aiChat">
+      ${aiJobHTML()}
       ${aiChat.length?"":`<div class="card"><p>היי! אני מכיר את כל הרשימה שלך. אפשר לבקש ממני להעביר אנימות בין עמודות, להוסיף אנימות, לסמן פרקים, להמליץ ולענות על שאלות.</p><div class="aisug">${SUG.map(s=>`<button data-sug="${esc(s)}">${esc(s)}</button>`).join("")}</div></div>`}
       ${msgs}${aiBusy?`<div class="aimsg a wait">חושב…</div>`:""}
     </div>
     <div class="aibar"><form id="aiForm"><textarea id="aiIn" rows="1" placeholder="כתוב לעוזר…" enterkeyhint="send"></textarea><button class="btn primary" ${aiBusy?"disabled":""}>שלח</button></form>
-      ${aiChat.length?`<div style="text-align:center;margin-top:6px"><button class="linkbtn" id="aiClear">שיחה חדשה</button></div>`:""}</div>`;
+      <div style="text-align:center;margin-top:6px;display:flex;gap:16px;justify-content:center">${aiChat.length?`<button class="linkbtn" id="aiClear">שיחה חדשה</button>`:""}${aiHasGh?"":`<button class="linkbtn" id="aiGhBtn">🔧 לאפשר שינויים באפליקציה</button>`}</div></div>`;
   const inp=$("#aiIn");
   inp.oninput=()=>{ inp.style.height="auto"; inp.style.height=Math.min(120,inp.scrollHeight)+"px"; };
   $("#aiForm").onsubmit=ev=>{ ev.preventDefault(); aiSend(inp.value); };
   view.querySelectorAll("[data-sug]").forEach(b=>b.onclick=()=>aiSend(b.dataset.sug));
   const cl=$("#aiClear"); if(cl) cl.onclick=()=>{ aiChat=[]; saveAiChat(); renderAI(); };
+  const gb=$("#aiGhBtn"); if(gb) gb.onclick=()=>{ aiGhOpen=true; renderAI(); window.scrollTo(0,0); };
+  bindJobBox(); if(!renderAI.polled){ renderAI.polled=1; aiFetchJobs(); }
   window.scrollTo(0, document.body.scrollHeight);
 }
 async function aiSend(text){
@@ -1571,13 +1619,12 @@ async function aiSend(text){
   aiChat.push({role:"user",text}); saveAiChat(); aiBusy=true; renderAI();
   const c=syncCfg(); let reply="", acts=[];
   try{
-    const r=await fetch(SB_URL.replace(/\/+$/,"")+"/functions/v1/anime-ai",{method:"POST",headers:{"Content-Type":"application/json","apikey":SB_KEY},
-      body:JSON.stringify({code:c.code, messages:aiChat.slice(-16).map(m=>({role:m.role,text:m.text})), items:aiCompactItems()})});
-    const j=await r.json().catch(()=>({}));
+    const j=await aiCall({messages:aiChat.slice(-16).map(m=>({role:m.role,text:m.text})), items:aiCompactItems()});
     if(j.error==="nokey"||j.error==="badkey"){ aiHasKey=false; reply = j.error==="badkey" ? "המפתח של גוגל לא עובד. בוא נגדיר אותו מחדש." : ""; }
     else if(j.error==="quota") reply="הגעת למגבלת השימוש החינמית של גוגל לעכשיו. נסה שוב בעוד דקה (או מחר, אם זו המגבלה היומית).";
+    else if(j.error==="busy") reply="השרתים של גוגל עמוסים כרגע. נסה שוב בעוד רגע.";
     else if(j.error) reply="משהו השתבש: "+j.error;
-    else { reply=j.reply||""; acts=await aiApply(j.actions); }
+    else { reply=j.reply||""; acts=await aiApply((j.actions||[]).filter(a=>a.type!=="job_started")); if((j.actions||[]).some(a=>a.type==="job_started")) setTimeout(aiFetchJobs,1500); }
   }catch(e){ reply="אין חיבור כרגע. נסה שוב."; }
   aiBusy=false;
   if(reply||acts.length){ aiChat.push({role:"model",text:reply||"בוצע ✅",acts}); saveAiChat(); }

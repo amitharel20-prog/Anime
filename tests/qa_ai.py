@@ -57,16 +57,20 @@ st={"key":False,"calls":0}
 def sb2(route):
     u=route.request.url
     if route.request.method=="OPTIONS": return route.fulfill(status=204,headers={**CH,"access-control-allow-headers":"*"})
-    if "ai_status" in u: return route.fulfill(status=200,headers={**CH,"content-type":"application/json"},body=json.dumps({"gemini":st["key"],"github":False}))
-    if "set_ai_key" in u: st["key"]=True; return route.fulfill(status=200,headers={**CH,"content-type":"application/json"},body="true")
+    if "ai_status" in u: return route.fulfill(status=200,headers={**CH,"content-type":"application/json"},body=json.dumps({"gemini":st["key"],"github":st.get("gh",False)}))
+    if "set_ai_key" in u: (st.__setitem__("key",True) if "gemini" in (route.request.post_data or "") else None); return route.fulfill(status=200,headers={**CH,"content-type":"application/json"},body="true")
     if "anime-ai" in u:
-        st["calls"]+=1; body=json.loads(route.request.post_data)
+        body=json.loads(route.request.post_data)
+        if body.get("action")=="jobs": return route.fulfill(status=200,headers={**CH,"content-type":"application/json"},body=json.dumps({"github":st.get("gh",False),"jobs":[{"id":"j1","request":"להגדיל את הפוסטרים","status":st.get("job","live"),"summary":"הפוסטרים ברשימה גדולים יותר","message":"","at":"2099-01-01T00:00:00Z"}]}))
+        if body.get("action")=="check_github": st["gh"]=True; return route.fulfill(status=200,headers={**CH,"content-type":"application/json"},body=json.dumps({"ok":True}))
+        if body.get("action")=="undo": st["job"]="undone"; return route.fulfill(status=200,headers={**CH,"content-type":"application/json"},body=json.dumps({"ok":True}))
+        st["calls"]+=1
         chk(len(body["items"])>5 and body["messages"][-1]["role"]=="user", "bad ai request body")
         return route.fulfill(status=200,headers={**CH,"content-type":"application/json"},body=json.dumps({"reply":"העברתי את Anime 101 לבצפייה 👍","actions":[{"type":"set_status","ids":[101],"status":"watching"},{"type":"set_star","ids":[102],"star":True}]}))
     route.fulfill(status=200,headers={**CH,"content-type":"application/json"},body="[]")
 with sync_playwright() as p:
   for scheme in ["light","dark"]:
-    st["key"]=False
+    st["key"]=False; st["gh"]=False; st["job"]="live"
     b=p.chromium.launch(executable_path=CHROME); pg=b.new_page(viewport={"width":390,"height":844},color_scheme=scheme,device_scale_factor=1); errs=[]
     pg.on("pageerror",lambda e:errs.append(str(e.stack)[:400]))
     pg.route("https://graphql.anilist.co/**",al); pg.route("https://mbhfyvhdqlpfmeluurit.supabase.co/**",sb2)
@@ -82,6 +86,15 @@ with sync_playwright() as p:
     chk(pg.evaluate("db.items[102].star===true && db.items[102].status==='plan'"), "star not applied")
     chk("העברתי" in pg.inner_text("#aiChat"), "reply not shown")
     chk(pg.evaluate("document.documentElement.scrollWidth")<=392, "overflow")
+    pg.wait_for_timeout(600)
+    chk(pg.locator("#aiJobBox #aiUndo").count()==1, "job box / undo missing")
+    pg.on("dialog", lambda d: d.accept())
+    pg.click("#aiUndo"); pg.wait_for_timeout(1500)
+    chk(st.get("job")=="undone" and "בוטל" in pg.inner_text("#aiJobBox"), "undo flow failed")
+    pg.click("#aiGhBtn"); pg.wait_for_timeout(400)
+    chk(pg.locator("#aiGhIn").count()==1, "github setup missing")
+    pg.fill("#aiGhIn","github_pat_TESTTOKEN0123456789abcdefghijkl"); pg.click("#aiGhSave"); pg.wait_for_timeout(1200)
+    chk(pg.locator("#aiIn").count()==1 and pg.locator("#aiGhBtn").count()==0, "github save flow failed")
     pg.click("#backBtn"); pg.wait_for_timeout(500); pg.click("[data-tab=settings]"); pg.wait_for_timeout(800)
     chk("מחובר ל-Gemini" in pg.inner_text("#view"), "settings card missing")
     chk(not errs, f"errors {errs}")
