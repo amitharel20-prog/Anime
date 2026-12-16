@@ -93,6 +93,7 @@ main{padding-block:16px}
 .side.addnew small{color:var(--accent-fg)}
 .plus1{color:var(--s-watch)}
 .st-hold{color:var(--s-hold)}
+.st-soon{color:#0e8a7e}
 .sheet{position:fixed;inset:0;z-index:30}
 .sheet-bg{position:absolute;inset:0;background:rgba(10,10,25,.45)}
 .sheet-card{position:absolute;inset:auto 0 0;background:var(--surface);border-radius:16px 16px 0 0;padding:16px max(16px,env(safe-area-inset-left,0px)) calc(20px + env(safe-area-inset-bottom,0px));max-width:720px;margin:0 auto}
@@ -336,7 +337,7 @@ header.top{background:linear-gradient(180deg,var(--surface),var(--bg))}
 .myscore b{display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin:0 auto 2px;border-radius:50%;border:2px dashed var(--line);font-weight:400;color:var(--muted);font-size:20px}
 .myscore.has b{border:0;background:var(--gold);color:#1d1f3a;font-size:22px}
 .side{width:52px}
-.schip.st-watching{--c:var(--s-watch)} .schip.st-done{--c:var(--s-done)} .schip.st-hold{--c:var(--s-hold)} .schip.st-dropped{--c:var(--s-drop)} .schip.st-plan{--c:var(--s-plan)}
+.schip.st-watching{--c:var(--s-watch)} .schip.st-done{--c:var(--s-done)} .schip.st-hold{--c:var(--s-hold)} .schip.st-dropped{--c:var(--s-drop)} .schip.st-plan{--c:var(--s-plan)} .schip.st-soon{--c:#0e8a7e}
 .schip{border-color:var(--c);color:var(--c)}
 .schip .cl{color:var(--fg)}
 .chip.schip[aria-pressed="true"]{background:var(--c);border-color:var(--c);color:var(--bg)}
@@ -534,14 +535,15 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=133"></script>
-<script src="i18n-en.js?v=133"></script>
+<script src="he-names.js?v=134"></script>
+<script src="i18n-en.js?v=134"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
 const KEY = "animeTracker.v1";
 const STATUS = {
   watching:{label:"בצפייה", cls:"st-watching"},
+  soon:{label:"עונה שנייה בדרך", cls:"st-soon"},
   done:{label:"נצפה", cls:"st-done"},
   hold:{label:"בהמתנה", cls:"st-hold"},
   dropped:{label:"נטשתי", cls:"st-dropped"},
@@ -561,7 +563,7 @@ function load(){
 let db = load();
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 133;
+const APP_VERSION = 134;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
