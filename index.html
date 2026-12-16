@@ -550,8 +550,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=140"></script>
-<script src="i18n-en.js?v=140"></script>
+<script src="he-names.js?v=141"></script>
+<script src="i18n-en.js?v=141"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -578,7 +578,7 @@ function load(){
 let db = load();
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 140;
+const APP_VERSION = 141;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -1494,7 +1494,9 @@ let aiBusy=false, aiHasKey=null, aiHasGh=false, aiJobs=[], aiJobT=0, aiGhOpen=fa
 function saveAiChat(){ aiChat=aiChat.slice(-40); try{ localStorage.setItem(AI_KEY, JSON.stringify(aiChat)); }catch(e){} }
 async function aiCheckKey(){ const c=syncCfg(); if(!c) return false; try{ const r=await rpc(c,"ai_status",{p_code:c.code}); aiHasKey=!!(r&&r.gemini); aiHasGh=!!(r&&r.github); }catch(e){ if(aiHasKey===null) aiHasKey=false; } return aiHasKey; }
 async function aiSaveKey(k, kind="gemini"){ const c=syncCfg(); await rpc(c,"set_ai_key",{p_code:c.code,p_kind:kind,p_key:k}); if(kind==="gemini") aiHasKey=!!k; else aiHasGh=!!k; }
-async function aiCall(body){ const c=syncCfg(); const r=await fetch(SB_URL.replace(/\/+$/,"")+"/functions/v1/anime-ai",{method:"POST",headers:{"Content-Type":"application/json","apikey":SB_KEY},body:JSON.stringify({code:c.code,...body})}); return r.json().catch(()=>({error:"תשובה לא תקינה מהשרת"})); }
+async function aiCall(body, ms=45000){ const c=syncCfg(); const ac=new AbortController(); const t=setTimeout(()=>ac.abort(),ms);
+  try{ const r=await fetch(SB_URL.replace(/\/+$/,"")+"/functions/v1/anime-ai",{method:"POST",headers:{"Content-Type":"application/json","apikey":SB_KEY},body:JSON.stringify({code:c.code,...body}),signal:ac.signal}); return await r.json().catch(()=>({error:"תשובה לא תקינה מהשרת"})); }
+  catch(e){ if(e.name==="AbortError") return {error:"timeout"}; throw e; } finally{ clearTimeout(t); } }
 // שינויים באפליקציה: מצב העבודה (כותב ← בודק ← באוויר / נכשל)
 async function aiFetchJobs(){
   clearTimeout(aiJobT);
@@ -1624,6 +1626,7 @@ async function aiSend(text){
     if(j.error==="nokey"||j.error==="badkey"){ aiHasKey=false; reply = j.error==="badkey" ? "המפתח של גוגל לא עובד. בוא נגדיר אותו מחדש." : ""; }
     else if(j.error==="quota") reply="הגעת למגבלת השימוש החינמית של גוגל לעכשיו. נסה שוב בעוד דקה (או מחר, אם זו המגבלה היומית).";
     else if(j.error==="busy") reply="השרתים של גוגל עמוסים כרגע. נסה שוב בעוד רגע.";
+    else if(j.error==="timeout") reply="לא קיבלתי תשובה בזמן (אולי החיבור איטי). נסה שוב.";
     else if(j.error) reply="משהו השתבש: "+j.error;
     else { reply=j.reply||""; acts=await aiApply((j.actions||[]).filter(a=>a.type!=="job_started")); if((j.actions||[]).some(a=>a.type==="job_started")) setTimeout(aiFetchJobs,1500); }
   }catch(e){ reply="אין חיבור כרגע. נסה שוב."; }
