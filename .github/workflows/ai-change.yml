@@ -1,0 +1,44 @@
+# שינוי שהעוזר הציע (ענף ai/...): מריצים את כל הבדיקות. רק אם הכל עובר - השינוי נכנס לאתר.
+name: ai-change
+on:
+  push:
+    branches: ["ai/**"]
+  workflow_dispatch:
+concurrency:
+  group: ai-change
+  cancel-in-progress: false
+permissions:
+  contents: write
+  pages: write
+jobs:
+  test-and-merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test tools
+        run: pip install playwright==1.63.0
+      - name: Run all tests
+        run: ./tests/run.sh
+      - name: Put the change live (merge into main)
+        run: |
+          git config user.name "anime-ai-bot"
+          git config user.email "anime-ai-bot@users.noreply.github.com"
+          branch="${GITHUB_REF_NAME}"
+          git fetch origin main
+          git checkout -B main origin/main
+          git merge --no-edit "origin/${branch}" -m "AI change: ${branch}"
+          git push origin main
+          git push origin --delete "${branch}" || true
+      - name: Rebuild the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" || true
