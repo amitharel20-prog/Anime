@@ -535,8 +535,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=134"></script>
-<script src="i18n-en.js?v=134"></script>
+<script src="he-names.js?v=135"></script>
+<script src="i18n-en.js?v=135"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -563,7 +563,7 @@ function load(){
 let db = load();
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 134;
+const APP_VERSION = 135;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -1001,10 +1001,14 @@ function renderList(){
     ${q&&!(showLocked&&!lockOpen)?`<p class="note">נמצאו ${items.length} ${showLocked?"בנעול":"בכל הרשימות"}</p>`:""}
     <div class="chips" role="group" aria-label="סינון">
       <button class="chip" data-f="all" aria-pressed="${listFilter==="all"}">הכל<span class="n">${all.length}</span></button>
-      ${Object.entries(STATUS).map(([k,s])=>`<button class="chip schip ${s.cls}" data-f="${k}" aria-pressed="${listFilter===k}"><span class="cl">${s.label}</span><span class="n">${counts[k]}</span></button>`).join("")}
-      ${starItems.length?`<button class="chip starchip" data-f="star" aria-pressed="${listFilter==="star"}"><span class="cl">⭐ עדיפות</span><span class="n">${starItems.length}</span></button>`:""}
-      ${(counts.plan||starItems.length)?`<button class="chip wheelchip" data-wheel="1">🎡 הגרלה</button>`:""}
-      ${tvzItems.length?`<button class="chip tvzchip" data-f="tvz" aria-pressed="${listFilter==="tvz"}"><span class="cl">televizio</span><span class="n">${tvzItems.length}</span></button>`:""}
+      ${(()=>{ // סדר העמודות כפי שביקשת
+        const st=k=>{ const x=STATUS[k]; return `<button class="chip schip ${x.cls}" data-f="${k}" aria-pressed="${listFilter===k}"><span class="cl">${x.label}</span><span class="n">${counts[k]}</span></button>`; };
+        return [st("watching"), st("done"), st("hold"),
+          starItems.length?`<button class="chip starchip" data-f="star" aria-pressed="${listFilter==="star"}"><span class="cl">⭐ עדיפות</span><span class="n">${starItems.length}</span></button>`:"",
+          st("plan"), st("soon"), st("dropped"),
+          tvzItems.length?`<button class="chip tvzchip" data-f="tvz" aria-pressed="${listFilter==="tvz"}"><span class="cl">televizio</span><span class="n">${tvzItems.length}</span></button>`:"",
+          (counts.plan||starItems.length)?`<button class="chip wheelchip" data-wheel="1">🎡 הגרלה</button>`:""].join("");
+      })()}
       <button class="chip lockchip" data-f="locked" aria-pressed="${showLocked}">${LOCK_ICON}<span class="cl">נעול</span>${lockOpen?`<span class="n">${lockedItems.length}</span>`:""}</button>
     </div>
     <div class="sortrow"><label for="sort">מיון</label><select id="sort">${Object.entries(SORTS).map(([k,s])=>`<option value="${k}" ${k===sortKey?"selected":""}>${s.label}</option>`).join("")}</select><button class="linkbtn" id="toStats" style="margin-inline-start:auto">סטטיסטיקות ←</button></div>
