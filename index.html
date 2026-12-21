@@ -553,8 +553,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=144"></script>
-<script src="i18n-en.js?v=144"></script>
+<script src="he-names.js?v=145"></script>
+<script src="i18n-en.js?v=145"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -581,7 +581,7 @@ function load(){
 let db = load();
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 144;
+const APP_VERSION = 145;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -2099,9 +2099,11 @@ function renderSearch(){
           const d2 = await anilist(`query($s:String){Page(perPage:20){media(search:$s,type:ANIME,${adultFilter()}sort:SEARCH_MATCH){${MEDIA_FIELDS}}}}`,{s:hs.en});
           add(d2.Page.media);
         }
+        if(hs.en && !/[\u0590-\u05FF]/.test(hs.en)) await addAdaptations(hs.en, results);
       } else {
         const d = await anilist(`query($s:String){Page(perPage:30){media(search:$s,type:ANIME,${adultFilter()}sort:SEARCH_MATCH){${MEDIA_FIELDS}}} st:Page(perPage:8){studios(search:$s,sort:SEARCH_MATCH){id name isAnimationStudio}}}`,{s:q});
         results = d.Page.media;
+        await addAdaptations(q, results);
         const sts = (d.st&&d.st.studios)||[]; const anim = sts.filter(x=>x.isAnimationStudio);
         studios = (anim.length?anim:sts).slice(0,5);
       }
@@ -2110,6 +2112,28 @@ function renderSearch(){
   };
 }
 
+
+/* אנימות שאין להן עדיין שם באנגלית ב-AniList: מוצאים אותן דרך המנגה/הנובלה שהן מבוססות עליה */
+async function addAdaptations(q, results){
+  try{
+    const d = await anilist(`query($s:String){Page(perPage:2){media(search:$s,type:MANGA,sort:SEARCH_MATCH){title{english romaji} relations{edges{relationType node{type ${MEDIA_FIELDS}}}}}}}`,{s:q},2);
+    const seen = new Set(results.map(m=>m.id)); const extra=[]; let strong=false;
+    const norm = t=>String(t||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+    for(const src of d.Page.media){
+      const nq=norm(q), ns=[norm(src.title.english), norm(src.title.romaji)];
+      const match = nq.length>3 && ns.some(t=>t && (t.includes(nq) || nq.includes(t)));
+      for(const e of (src.relations&&src.relations.edges)||[]){
+        const m=e.node;
+        if(e.relationType!=="ADAPTATION" || m.type!=="ANIME" || seen.has(m.id) || !["TV","ONA","MOVIE"].includes(m.format) || extra.length>=3) continue;
+        if(m.isAdult && !prefs.adult) continue;
+        if(!m.title.english && src.title.english) m.title.english = src.title.english;
+        seen.add(m.id); extra.push(m); if(match) strong=true;
+      }
+    }
+    // כשהשם שחיפשת הוא בדיוק השם של המנגה - האנימה שלה ראשונה
+    if(extra.length) results.splice(strong?0:Math.min(results.length,3), 0, ...extra);
+  }catch(_){ /* בלי זה החיפוש עדיין עובד */ }
+}
 
 /* ---------- בית (כמו MAL) ---------- */
 function posterCard(m){
