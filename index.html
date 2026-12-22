@@ -466,6 +466,14 @@ header.top .bellbtn{margin-inline-start:auto}
 .fbbadge.ann{background:#c46a10}
 .fbbadge.end{background:#7b3fe4}
 .fwx{position:fixed;inset:0;pointer-events:none;z-index:9999}
+.donefx{position:fixed;inset:0;pointer-events:none;z-index:9998;display:flex;align-items:center;justify-content:center}
+.donefx .donebadge{position:relative;z-index:1;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:22px;padding:18px 26px;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.35);display:flex;flex-direction:column;align-items:center;gap:4px;max-width:78vw;animation:donePop .55s cubic-bezier(.2,1.6,.4,1) both}
+.donefx .donecheck{width:58px;height:58px;border-radius:50%;background:var(--s-done);color:#fff;font-size:34px;font-weight:900;display:flex;align-items:center;justify-content:center;margin-bottom:4px;animation:doneStamp .5s .15s cubic-bezier(.2,1.8,.4,1) both}
+.donefx b{font-size:22px}
+.donefx .donebadge span{font-size:14px;opacity:.75;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.donefx.out{transition:opacity .6s;opacity:0}
+@keyframes donePop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes doneStamp{from{transform:scale(2.2) rotate(-25deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}
 .fbtx{display:flex;flex-direction:column;gap:3px;min-width:0}
 .fbt{font-size:16px;line-height:1.35;color:var(--fg);overflow-wrap:anywhere}
 .fbt b{font-weight:800}
@@ -553,8 +561,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=145"></script>
-<script src="i18n-en.js?v=145"></script>
+<script src="he-names.js?v=146"></script>
+<script src="i18n-en.js?v=146"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -579,9 +587,10 @@ function load(){
   return {items:{}, meta:{}};
 }
 let db = load();
+setTimeout(()=>{ try{ snapStatuses(); }catch(_){} },0);
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 145;
+const APP_VERSION = 146;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -1470,6 +1479,34 @@ function releaseText(e){
 }
 function sawPrequel(e){
   return (e.prequels||[]).some(pid=>{ const p=db.items[pid]; return p && (p.status==="done"||p.status==="watching"||watchedCount(p)>0); });
+}
+
+/* ---------- חגיגת "סיימתי!" (כשאנימה עוברת לנצפה) – קונפטי + חותמת, שונה מהזיקוקים של סוף עונה ---------- */
+function doneCelebrate(title){
+  if(document.querySelector(".donefx")) return;
+  try{ navigator.vibrate && navigator.vibrate([30,40,60]); }catch(_){}
+  const wrap=document.createElement("div"); wrap.className="donefx";
+  wrap.innerHTML=`<div class="donebadge"><div class="donecheck">✓</div><b>סיימת!</b><span>${esc(title||"")}</span></div>`;
+  document.body.appendChild(wrap);
+  const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if(!reduce){
+    const c=document.createElement("canvas"); c.className="fwx"; const dpr=Math.min(2,devicePixelRatio||1);
+    const W=innerWidth, H=innerHeight; c.width=W*dpr; c.height=H*dpr; wrap.appendChild(c);
+    const x=c.getContext("2d"); x.scale(dpr,dpr);
+    const cols=["#ffd166","#ef476f","#06d6a0","#4cc9f0","#b388ff","#ff9f1c"], P=[];
+    for(let i=0;i<120;i++) P.push({x:Math.random()*W, y:-20-Math.random()*H*.6, vx:(Math.random()-.5)*1.6, vy:2+Math.random()*3,
+      w:5+Math.random()*6, h:8+Math.random()*8, r:Math.random()*6, vr:(Math.random()-.5)*.3, c:cols[Math.random()*cols.length|0], sw:Math.random()*6});
+    const t0=performance.now();
+    (function f(t){
+      x.clearRect(0,0,W,H); const k=(t-t0)/1000;
+      for(const p of P){ p.x+=p.vx+Math.sin(k*3+p.sw)*.6; p.y+=p.vy; p.r+=p.vr;
+        x.save(); x.translate(p.x,p.y); x.rotate(p.r); x.globalAlpha=Math.max(0,1-Math.max(0,k-2.2)); x.fillStyle=p.c;
+        x.fillRect(-p.w/2,-p.h/2*Math.abs(Math.cos(p.r*1.7)),p.w,p.h*Math.abs(Math.cos(p.r*1.7))); x.restore(); }
+      if(k<3.2) requestAnimationFrame(f);
+    })(t0);
+  }
+  setTimeout(()=>wrap.classList.add("out"), 2600);
+  setTimeout(()=>wrap.remove(), 3300);
 }
 
 /* ---------- זיקוקים קטנים (כשעונה מסתיימת) ---------- */
@@ -2613,7 +2650,13 @@ function getOrCreate(id, m){
   if(!db.items[id]){ db.items[id] = entryFromMedia(m || cacheMedia[id]); }
   return db.items[id];
 }
-function touch(e){ e.updated=Date.now(); save(); }
+// זוכרים את הסטטוס האחרון של כל אנימה, כדי לזהות מעבר ל"נצפה" ולחגוג
+const seenSt = new Map();
+function snapStatuses(){ seenSt.clear(); for(const [id,e] of Object.entries(db.items)) seenSt.set(+id, e.status||""); }
+function touch(e){ e.updated=Date.now(); save();
+  const prev = seenSt.get(+e.id); seenSt.set(+e.id, e.status||"");
+  if(e.status==="done" && prev!=="done" && !e.locked && document.visibilityState==="visible") setTimeout(()=>doneCelebrate(e.title), 150);
+}
 
 const epsOpen = new Set(); // אנימות שרשימת הפרקים שלהן פתוחה (עד שיוצאים מהאפליקציה)
 function detailHTML(id, m){
@@ -2924,6 +2967,7 @@ async function syncNow(silent){
   try{
     const remote = await rpc(c,"get_list",{p_code:c.code});
     const changed = mergeRemote(remote);
+    snapStatuses();
     save(false);
     await rpc(c,"save_list",{p_code:c.code,p_data:{items:db.items,deleted:db.meta.deleted}});
     c.last=Date.now(); setSyncCfg(c); pushOn(false);
