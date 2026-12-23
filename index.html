@@ -579,8 +579,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=155"></script>
-<script src="i18n-en.js?v=155"></script>
+<script src="he-names.js?v=156"></script>
+<script src="i18n-en.js?v=156"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -608,7 +608,7 @@ let db = load();
 setTimeout(()=>{ try{ snapStatuses(); }catch(_){} },0);
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 155;
+const APP_VERSION = 156;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -1531,7 +1531,7 @@ function fxBursts(host){
 // מסיר רקע אחיד (מסך ירוק / לבן / שחור) מהסרטון בזמן אמת, כדי שהדמות תעמוד ישר על האפליקציה
 function keyLoop(v, cv, rec, alive){
   const off=document.createElement("canvas"), x=off.getContext("2d",{willReadFrequently:true}), out=cv.getContext("2d");
-  let bg=null, W=0, H=0, FW=0, FH=0, K=1, frames=0, bb=null, crop=null, dist0=null, mark=null, queue=null;
+  let bg=null, W=0, H=0, FW=0, FH=0, K=1, frames=0, bb=null, crop=null, dist0=null, mark=null, queue=null, prevA=null;
   const tol=(rec.tol||70), soft=tol*.6;
   const draw=()=>{
     if(!alive()) return;
@@ -1549,11 +1549,12 @@ function keyLoop(v, cv, rec, alive){
         }
         const [br,bgc,bb2]=bg, green = bgc>br+40 && bgc>bb2+40, track=frames<15, N=W*H;
         // 1) כמה כל פיקסל רחוק מצבע הרקע
-        if(!dist0 || dist0.length!==N){ dist0=new Float32Array(N); mark=new Uint8Array(N); queue=new Int32Array(N); }
+        if(!dist0 || dist0.length!==N){ dist0=new Float32Array(N); mark=new Uint8Array(N); queue=new Int32Array(N); prevA=new Uint8Array(N); }
         for(let i=0,p=0;p<N;i+=4,p++){ const dr=d[i]-br, dg=d[i+1]-bgc, db=d[i+2]-bb2; dist0[p]=Math.sqrt(dr*dr+dg*dg+db*db); }
         // 2) רקע = רק מה שמחובר לשולי המסגרת (מילוי מהקצוות), כך שחלקים בהירים/כהים בתוך הדמות לא נעלמים
         mark.fill(0); let qh=0, qt=0;
-        const seed=p=>{ if(!mark[p] && dist0[p]<tol){ mark[p]=1; queue[qt++]=p; } };
+        // היסטרזיס: פיקסל שהיה חלק מהדמות בפריים הקודם צריך להיות הרבה יותר קרוב לרקע כדי להימחק (מונע הבהובים ורגל "שקופה")
+        const seed=p=>{ if(!mark[p] && dist0[p]<(prevA[p]>200?tol*.55:tol)){ mark[p]=1; queue[qt++]=p; } };
         for(let px=0;px<W;px++){ seed(px); seed((H-1)*W+px); }
         for(let py=0;py<H;py++){ seed(py*W); seed(py*W+W-1); }
         while(qh<qt){ const p=queue[qh++], px=p%W;
@@ -1570,14 +1571,20 @@ function keyLoop(v, cv, rec, alive){
             if(nb){ d[i+3]=0; // שוליים: מסירים פס דק כדי שלא יישאר קו בצבע הרקע
             if(green){ const m=Math.max(d[i],d[i+2]); if(d[i+1]>m) d[i+1]=m; } }
           } else if(green){ const m=Math.max(d[i],d[i+2]); if(d[i+1]>m+50) d[i+1]=m+50; }
-          if(track && d[i+3]>60){ const px=p%W, py=(p/W)|0; if(px<x0)x0=px; if(px>x1)x1=px; if(py<y0)y0=py; if(py>y1)y1=py; }
+          if(d[i+3]>60){ const px=p%W, py=(p/W)|0; if(px<x0)x0=px; if(px>x1)x1=px; if(py<y0)y0=py; if(py>y1)y1=py; }
         }
+        // מסגרת של 2 פיקסלים תמיד שקופה – מעלים קווים ורעש בצדי הסרטון
+        for(let px=0;px<W;px++) for(const py of [0,1,H-2,H-1]) d[(py*W+px)*4+3]=0;
+        for(let py=0;py<H;py++) for(const px of [0,1,W-2,W-1]) d[(py*W+px)*4+3]=0;
+        for(let i=3,p=0;p<N;i+=4,p++) prevA[p]=d[i];
         x.putImageData(img,0,0);
-        if(track && x1>=0){ bb = bb? [Math.min(bb[0],x0),Math.min(bb[1],y0),Math.max(bb[2],x1),Math.max(bb[3],y1)] : [x0,y0,x1,y1]; }
+        if(x1>=0){ bb = bb? [Math.min(bb[0],x0),Math.min(bb[1],y0),Math.max(bb[2],x1),Math.max(bb[3],y1)] : [x0,y0,x1,y1]; }
         frames++;
-        if(frames===15 && bb){ // חותכים את השוליים השקופים כדי שהדמות תעמוד צמודה לכותרת
-          const mx=(bb[2]-bb[0])*.12+8, my=(bb[3]-bb[1])*.08+8;
-          const cx0=Math.max(0,bb[0]-mx), cy0=Math.max(0,bb[1]-my), cx1=Math.min(W,bb[2]+mx), cy1=Math.min(H,bb[3]+my);
+        // חותכים שוליים שקופים כדי שהדמות תעמוד צמודה לכותרת – עם מרווח נדיב בצדדים, ובלי לחתוך למטה (רגליים)
+        const want = bb && (frames===15 || (crop && (bb[0]<crop[0]||bb[1]<crop[1]||bb[2]>crop[0]+crop[2]||bb[3]>crop[1]+crop[3])));
+        if(want){
+          const mx=(bb[2]-bb[0])*.3+12, my=(bb[3]-bb[1])*.12+12;
+          const cx0=Math.max(0,bb[0]-mx), cy0=Math.max(0,bb[1]-my), cx1=Math.min(W,bb[2]+mx), cy1=H;
           crop=[cx0,cy0,cx1-cx0,cy1-cy0]; cv.width=Math.round(crop[2]*K); cv.height=Math.round(crop[3]*K); cv.classList.add("cropped");
         }
       }
