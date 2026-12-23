@@ -579,8 +579,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=154"></script>
-<script src="i18n-en.js?v=154"></script>
+<script src="he-names.js?v=155"></script>
+<script src="i18n-en.js?v=155"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -608,7 +608,7 @@ let db = load();
 setTimeout(()=>{ try{ snapStatuses(); }catch(_){} },0);
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 154;
+const APP_VERSION = 155;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -1537,8 +1537,8 @@ function keyLoop(v, cv, rec, alive){
     if(!alive()) return;
     if(v.readyState>=2 && v.videoWidth){
       if(!W){ // המסכה מחושבת ברזולוציה נמוכה (מהיר), אבל התמונה עצמה מצוירת באיכות מלאה
-        const sc=Math.min(1, 480/Math.max(v.videoWidth,v.videoHeight)); W=off.width=Math.round(v.videoWidth*sc); H=off.height=Math.round(v.videoHeight*sc);
-        const fs=Math.min(1, 1440/Math.max(v.videoWidth,v.videoHeight)); FW=Math.round(v.videoWidth*fs); FH=Math.round(v.videoHeight*fs); K=FW/W;
+        const sc=Math.min(1, 720/Math.max(v.videoWidth,v.videoHeight)); W=off.width=Math.round(v.videoWidth*sc); H=off.height=Math.round(v.videoHeight*sc);
+        const fs=Math.min(1, 1920/Math.max(v.videoWidth,v.videoHeight)); FW=Math.round(v.videoWidth*fs); FH=Math.round(v.videoHeight*fs); K=FW/W;
         cv.width=FW; cv.height=FH; }
       x.drawImage(v,0,0,W,H);
       if(rec.key!==false){
