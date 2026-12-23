@@ -579,8 +579,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=153"></script>
-<script src="i18n-en.js?v=153"></script>
+<script src="he-names.js?v=154"></script>
+<script src="i18n-en.js?v=154"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -608,7 +608,7 @@ let db = load();
 setTimeout(()=>{ try{ snapStatuses(); }catch(_){} },0);
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 153;
+const APP_VERSION = 154;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -1619,7 +1619,9 @@ async function fillFxCard(){
   const box=$("#fxBox"); if(!box) return;
   const all=await fxAll();
   box.innerHTML=Object.entries(FX_EVENTS).map(([ev,label])=>{ const l=all.filter(r=>r.ev===ev);
+    const on = !(prefs.fxOff&&prefs.fxOff[ev]);
     return `<div class="fxev"><div class="segl">${label}</div>
+      <div class="seg nofx" role="group"><button data-fxon="${ev}:1" aria-pressed="${on}"><span>פועל</span></button><button data-fxon="${ev}:0" aria-pressed="${!on}"><span>כבוי</span></button></div>
       ${l.length?l.map(r=>`<div class="fxrow"><span class="fxname">🎞️ ${esc(r.name||"סרטון")} <small>${(r.blob.size/1048576).toFixed(1)}MB</small></span><button class="btn fxkey" data-fxkey="${r.id}" aria-pressed="${r.key!==false}" title="הסרת רקע">${r.key!==false?"✂️ בלי רקע":"▭ עם רקע"}</button>${r.key!==false?`<select class="fxtol" data-fxtol="${r.id}" aria-label="עוצמת הסרת רקע"><option value="40"${(r.tol||70)==40?" selected":""}>עדין</option><option value="70"${(r.tol||70)==70?" selected":""}>רגיל</option><option value="100"${(r.tol||70)==100?" selected":""}>חזק</option></select>`:""}<button class="btn" data-fxplay="${r.id}">▶</button><button class="btn" data-fxdel="${r.id}" aria-label="מחק">🗑</button></div>`).join(""):`<p class="note">אין סרטונים. תתנגן האנימציה הרגילה.</p>`}
       <label class="btn fxadd">+ הוסף סרטון<input type="file" accept="video/*" data-fxadd="${ev}" hidden></label></div>`; }).join("");
   box.querySelectorAll("[data-fxadd]").forEach(inp=>inp.onchange=async()=>{
@@ -1629,13 +1631,15 @@ async function fillFxCard(){
     fillFxCard();
   });
   box.querySelectorAll("[data-fxdel]").forEach(b=>b.onclick=async()=>{ await fxDel(+b.dataset.fxdel); toast("הסרטון נמחק"); fillFxCard(); });
-  box.querySelectorAll("[data-fxkey]").forEach(b=>b.onclick=async()=>{ const r=all.find(x=>x.id===+b.dataset.fxkey); if(!r) return; r.key=(r.key===false); await fxPut(r); toast(r.key?"הרקע יוסר – רק הדמות תופיע":"הסרטון יוצג עם הרקע שלו"); fillFxCard(); });
+  box.querySelectorAll("[data-fxon]").forEach(b=>b.onclick=()=>{ const [ev,v]=b.dataset.fxon.split(":"); prefs.fxOff={...(prefs.fxOff||{}),[ev]:v==="0"}; savePrefs(); fillFxCard(); toast(v==="1"?"החגיגה הופעלה 🎉":"החגיגה כבויה"); });
+    box.querySelectorAll("[data-fxkey]").forEach(b=>b.onclick=async()=>{ const r=all.find(x=>x.id===+b.dataset.fxkey); if(!r) return; r.key=(r.key===false); await fxPut(r); toast(r.key?"הרקע יוסר – רק הדמות תופיע":"הסרטון יוצג עם הרקע שלו"); fillFxCard(); });
   box.querySelectorAll("[data-fxtol]").forEach(sel=>sel.onchange=async()=>{ const r=all.find(x=>x.id===+sel.dataset.fxtol); if(!r) return; r.tol=+sel.value; await fxPut(r); toast(r.tol==40?"עדין: פחות חלקים מהדמות ייעלמו":r.tol==100?"חזק: מסיר יותר רקע":"רגיל"); });
   box.querySelectorAll("[data-fxplay]").forEach(b=>b.onclick=()=>{ const r=all.find(x=>x.id===+b.dataset.fxplay); if(r) playFxVideo(r.ev, "דוגמה", r); });
 }
 
 /* ---------- חגיגת "סיימתי!" (כשאנימה עוברת לנצפה) – קונפטי + חותמת, שונה מהזיקוקים של סוף עונה ---------- */
 async function doneCelebrate(title){
+  if(prefs.fxOff&&prefs.fxOff.done) return;
   if(document.querySelector(".donefx")) return;
   if(await playFxVideo("done", title)) return;
   try{ navigator.vibrate && navigator.vibrate([30,40,60]); }catch(_){}
@@ -1665,6 +1669,7 @@ async function doneCelebrate(title){
 
 /* ---------- זיקוקים קטנים (כשעונה מסתיימת) ---------- */
 async function fireworks(title){
+  if(prefs.fxOff&&prefs.fxOff.finale) return;
   if(await playFxVideo("finale", title||"")) return;
   if(matchMedia("(prefers-reduced-motion: reduce)").matches || document.querySelector(".fwx")) return;
   const c=document.createElement("canvas"); c.className="fwx"; const dpr=Math.min(2,devicePixelRatio||1);
@@ -3005,7 +3010,7 @@ function renderSettings(){
     ${syncCfg()?`<div class="card"><h2>✨ עוזר AI</h2><p>${aiHasKey?"מחובר ל-Gemini של גוגל.":"עוד לא חובר. לחץ על ✨ למעלה כדי לחבר."}</p>${aiHasKey?`<button class="btn" id="aiKeyDel">החלף או הסר את המפתח</button>`:""}</div>`:""}
     <div class="card"><h2>${uiEn()?"Phone storage":"זיכרון בטלפון"}</h2><div id="memBox"><p class="note">${uiEn()?"Calculating…":"מחשב…"}</p></div></div>
     ${notifCardHTML().replace('style="margin-top:16px"','')}
-    <div class="card" id="fxCard"><h2>🎬 סרטוני חגיגה</h2><p class="note">אפשר להוסיף סרטונים משלך שיתנגנו במקום האנימציה. האפליקציה מסירה את הרקע ומשאירה רק את הדמות על המסך – הכי טוב עם סרטון על רקע אחיד (מסך ירוק, לבן או שחור). אם חלקים מהדמות נעלמים, בחר "עדין"; אם נשאר רקע, בחר "חזק". אם הוספת כמה, נבחר אחד באקראי. הסרטונים נשמרים רק בטלפון הזה.</p><div id="fxBox"><p class="note">טוען…</p></div></div>
+    <div class="card" id="fxCard"><h2>🎉 חגיגות וסרטונים</h2><p class="note">אפשר להוסיף סרטונים משלך שיתנגנו במקום האנימציה. האפליקציה מסירה את הרקע ומשאירה רק את הדמות על המסך – הכי טוב עם סרטון על רקע אחיד (מסך ירוק, לבן או שחור). אם חלקים מהדמות נעלמים, בחר "עדין"; אם נשאר רקע, בחר "חזק". אם הוספת כמה, נבחר אחד באקראי. הסרטונים נשמרים רק בטלפון הזה.</p><div id="fxBox"><p class="note">טוען…</p></div></div>
     <div class="card"><h2>גיבוי</h2><p>שומר קובץ עם כל ${n} האנימות, הסטטוסים והציונים. שמור אותו בדרייב או שלח לעצמך. גיבוי אחרון: ${lb}.</p>
       <div class="actions"><button class="btn primary" id="bk">הורד קובץ גיבוי</button></div></div>
     <div class="card"><h2>שחזור</h2><p>טוען קובץ גיבוי. אנימות שכבר ברשימה יתעדכנו לפי הקובץ, ושאר הרשימה נשארת.</p>
