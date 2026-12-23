@@ -579,8 +579,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=152"></script>
-<script src="i18n-en.js?v=152"></script>
+<script src="he-names.js?v=153"></script>
+<script src="i18n-en.js?v=153"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -608,7 +608,7 @@ let db = load();
 setTimeout(()=>{ try{ snapStatuses(); }catch(_){} },0);
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 152;
+const APP_VERSION = 153;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -1531,12 +1531,15 @@ function fxBursts(host){
 // מסיר רקע אחיד (מסך ירוק / לבן / שחור) מהסרטון בזמן אמת, כדי שהדמות תעמוד ישר על האפליקציה
 function keyLoop(v, cv, rec, alive){
   const off=document.createElement("canvas"), x=off.getContext("2d",{willReadFrequently:true}), out=cv.getContext("2d");
-  let bg=null, W=0, H=0, frames=0, bb=null, crop=null, dist0=null, mark=null, queue=null;
+  let bg=null, W=0, H=0, FW=0, FH=0, K=1, frames=0, bb=null, crop=null, dist0=null, mark=null, queue=null;
   const tol=(rec.tol||70), soft=tol*.6;
   const draw=()=>{
     if(!alive()) return;
     if(v.readyState>=2 && v.videoWidth){
-      if(!W){ const sc=Math.min(1, 540/Math.max(v.videoWidth,v.videoHeight)); W=off.width=Math.round(v.videoWidth*sc); H=off.height=Math.round(v.videoHeight*sc); cv.width=W; cv.height=H; }
+      if(!W){ // המסכה מחושבת ברזולוציה נמוכה (מהיר), אבל התמונה עצמה מצוירת באיכות מלאה
+        const sc=Math.min(1, 480/Math.max(v.videoWidth,v.videoHeight)); W=off.width=Math.round(v.videoWidth*sc); H=off.height=Math.round(v.videoHeight*sc);
+        const fs=Math.min(1, 1440/Math.max(v.videoWidth,v.videoHeight)); FW=Math.round(v.videoWidth*fs); FH=Math.round(v.videoHeight*fs); K=FW/W;
+        cv.width=FW; cv.height=FH; }
       x.drawImage(v,0,0,W,H);
       if(rec.key!==false){
         const img=x.getImageData(0,0,W,H), d=img.data;
@@ -1564,7 +1567,8 @@ function keyLoop(v, cv, rec, alive){
           // קצוות רכים רק ליד הרקע (שכן שסומן כרקע)
           if(dist<tol+soft){ const px=p%W;
             const nb=(px>0&&mark[p-1])||(px<W-1&&mark[p+1])||(p>=W&&mark[p-W])||(p<N-W&&mark[p+W]);
-            if(nb){ d[i+3]=Math.min(d[i+3],255*Math.max(0,dist-tol*.6)/(tol*.4+soft)); if(green){ const m=Math.max(d[i],d[i+2]); if(d[i+1]>m) d[i+1]=m; } }
+            if(nb){ d[i+3]=0; // שוליים: מסירים פס דק כדי שלא יישאר קו בצבע הרקע
+            if(green){ const m=Math.max(d[i],d[i+2]); if(d[i+1]>m) d[i+1]=m; } }
           } else if(green){ const m=Math.max(d[i],d[i+2]); if(d[i+1]>m+50) d[i+1]=m+50; }
           if(track && d[i+3]>60){ const px=p%W, py=(p/W)|0; if(px<x0)x0=px; if(px>x1)x1=px; if(py<y0)y0=py; if(py>y1)y1=py; }
         }
@@ -1574,11 +1578,19 @@ function keyLoop(v, cv, rec, alive){
         if(frames===15 && bb){ // חותכים את השוליים השקופים כדי שהדמות תעמוד צמודה לכותרת
           const mx=(bb[2]-bb[0])*.12+8, my=(bb[3]-bb[1])*.08+8;
           const cx0=Math.max(0,bb[0]-mx), cy0=Math.max(0,bb[1]-my), cx1=Math.min(W,bb[2]+mx), cy1=Math.min(H,bb[3]+my);
-          crop=[cx0,cy0,cx1-cx0,cy1-cy0]; cv.width=crop[2]|0; cv.height=crop[3]|0; cv.classList.add("cropped");
+          crop=[cx0,cy0,cx1-cx0,cy1-cy0]; cv.width=Math.round(crop[2]*K); cv.height=Math.round(crop[3]*K); cv.classList.add("cropped");
         }
       }
-      out.clearRect(0,0,cv.width,cv.height);
-      if(crop) out.drawImage(off,crop[0],crop[1],crop[2],crop[3],0,0,cv.width,cv.height); else out.drawImage(off,0,0);
+      // ציור באיכות מלאה: קודם הסרטון עצמו, ואז "גוזרים" אותו לפי המסכה (שקיפות בלבד)
+      const vw=v.videoWidth, vh=v.videoHeight, sx=vw/W, sy=vh/H;
+      out.globalCompositeOperation="source-over"; out.clearRect(0,0,cv.width,cv.height);
+      out.imageSmoothingEnabled=true; out.imageSmoothingQuality="high";
+      if(crop) out.drawImage(v,crop[0]*sx,crop[1]*sy,crop[2]*sx,crop[3]*sy,0,0,cv.width,cv.height); else out.drawImage(v,0,0,cv.width,cv.height);
+      if(rec.key!==false){
+        out.globalCompositeOperation="destination-in";
+        if(crop) out.drawImage(off,crop[0],crop[1],crop[2],crop[3],0,0,cv.width,cv.height); else out.drawImage(off,0,0,cv.width,cv.height);
+        out.globalCompositeOperation="source-over";
+      }
     }
     if(v.requestVideoFrameCallback && !v.paused) v.requestVideoFrameCallback(draw); else requestAnimationFrame(draw);
   };
