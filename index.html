@@ -466,14 +466,15 @@ header.top .bellbtn{margin-inline-start:auto}
 .fbbadge.ann{background:#c46a10}
 .fbbadge.end{background:#7b3fe4}
 .fwx{position:fixed;inset:0;pointer-events:none;z-index:9999}
-.fxvid{position:fixed;inset:0;z-index:10000;pointer-events:none;display:flex;align-items:center;justify-content:center;animation:fxIn .3s both}
-.fxvid.out{transition:opacity .4s;opacity:0}
+.fxvid{position:fixed;inset:0;z-index:10000;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:calc(env(safe-area-inset-bottom) + 70px);animation:fxIn .3s both}
+.fxvid.out .fxchar{transition:transform .5s ease-in,opacity .5s;transform:translateY(60%);opacity:0}
+.fxvid.out .fxvtitle,.fxvid.out .fxvcap{transition:opacity .4s;opacity:0}
+.fxvid video{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
 .fxfw{position:absolute;inset:0;pointer-events:none}
-.fxvbox{position:relative;pointer-events:auto;display:flex;flex-direction:column;align-items:center;max-width:76vw;animation:mPop2 .45s cubic-bezier(.2,1.5,.4,1) both}
-.fxvtitle{font-size:38px;font-weight:900;letter-spacing:.5px;margin-bottom:10px;color:#ffd166;-webkit-text-stroke:2px #4a1d6b;paint-order:stroke fill;text-shadow:0 0 14px rgba(255,209,102,.9),0 0 30px rgba(239,71,111,.7),0 4px 10px rgba(0,0,0,.35);animation:fxGlow 1.2s ease-in-out infinite alternate}
-.fxvbox video{display:block;max-width:70vw;max-height:42vh;border-radius:20px;border:3px solid rgba(255,255,255,.85);box-shadow:0 10px 34px rgba(0,0,0,.45);background:#000}
-.fxvcap{margin-top:8px;font-size:14px;font-weight:700;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px 12px;max-width:72vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.2)}
-.fxvx{position:absolute;top:40px;left:-10px;width:30px;height:30px;border-radius:50%;border:0;background:#fff;color:#111;font-size:14px;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+.fxchar{pointer-events:auto;display:block;max-width:86vw;max-height:52vh;filter:drop-shadow(0 8px 18px rgba(0,0,0,.35));animation:fxRise .6s cubic-bezier(.2,1.4,.4,1) both}
+.fxvtitle{position:relative;font-size:40px;font-weight:900;letter-spacing:.5px;margin-bottom:6px;color:#ffd166;-webkit-text-stroke:2px #4a1d6b;paint-order:stroke fill;text-shadow:0 0 14px rgba(255,209,102,.9),0 0 30px rgba(239,71,111,.7),0 4px 10px rgba(0,0,0,.35);animation:mPop2 .5s .2s cubic-bezier(.2,1.6,.4,1) both,fxGlow 1.2s .7s ease-in-out infinite alternate}
+.fxvcap{position:relative;margin-top:6px;font-size:14px;font-weight:700;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px 12px;max-width:80vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.2)}
+@keyframes fxRise{from{transform:translateY(40%);opacity:0}to{transform:translateY(0);opacity:1}}
 @keyframes fxGlow{from{transform:scale(1)}to{transform:scale(1.07)}}
 .fxev{margin:10px 0}.fxrow{display:flex;align-items:center;gap:6px;margin:6px 0}.fxname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fxname small{opacity:.6}
 .fxadd{display:inline-block;margin-top:4px;cursor:pointer}
@@ -574,8 +575,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=148"></script>
-<script src="i18n-en.js?v=148"></script>
+<script src="he-names.js?v=149"></script>
+<script src="i18n-en.js?v=149"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -603,7 +604,7 @@ let db = load();
 setTimeout(()=>{ try{ snapStatuses(); }catch(_){} },0);
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 148;
+const APP_VERSION = 149;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -1523,6 +1524,47 @@ function fxBursts(host){
     if(t-t0<3400) requestAnimationFrame(f); else c.remove();
   })(t0);
 }
+// מסיר רקע אחיד (מסך ירוק / לבן / שחור) מהסרטון בזמן אמת, כדי שהדמות תעמוד ישר על האפליקציה
+function keyLoop(v, cv, rec, alive){
+  const off=document.createElement("canvas"), x=off.getContext("2d",{willReadFrequently:true}), out=cv.getContext("2d");
+  let bg=null, W=0, H=0, frames=0, bb=null, crop=null;
+  const tol=(rec.tol||70), soft=tol*.6;
+  const draw=()=>{
+    if(!alive()) return;
+    if(v.readyState>=2 && v.videoWidth){
+      if(!W){ const sc=Math.min(1, 540/Math.max(v.videoWidth,v.videoHeight)); W=off.width=Math.round(v.videoWidth*sc); H=off.height=Math.round(v.videoHeight*sc); cv.width=W; cv.height=H; }
+      x.drawImage(v,0,0,W,H);
+      if(rec.key!==false){
+        const img=x.getImageData(0,0,W,H), d=img.data;
+        if(!bg){ // צבע הרקע = ממוצע של ארבע הפינות
+          let r=0,g=0,b=0,n=0; for(const [cx,cy] of [[2,2],[W-7,2],[2,H-7],[W-7,H-7]]) for(let yy=0;yy<5;yy++) for(let xx=0;xx<5;xx++){ const i=((cy+yy)*W+cx+xx)*4; r+=d[i];g+=d[i+1];b+=d[i+2];n++; }
+          bg=[r/n,g/n,b/n];
+        }
+        const [br,bgc,bb2]=bg, green = bgc>br+30 && bgc>bb2+30, track=frames<15;
+        let x0=W,y0=H,x1=-1,y1=-1;
+        for(let i=0,p=0;i<d.length;i+=4,p++){
+          const dr=d[i]-br, dg=d[i+1]-bgc, db=d[i+2]-bb2, dist=Math.sqrt(dr*dr+dg*dg+db*db);
+          if(dist<tol){ d[i+3]=0; continue; }
+          if(dist<tol+soft){ d[i+3]=255*(dist-tol)/soft; if(green){ const m=Math.max(d[i],d[i+2]); if(d[i+1]>m) d[i+1]=m; } }
+          else if(green){ const m=Math.max(d[i],d[i+2]); if(d[i+1]>m+40) d[i+1]=m+40; }
+          if(track && d[i+3]>60){ const px=p%W, py=(p/W)|0; if(px<x0)x0=px; if(px>x1)x1=px; if(py<y0)y0=py; if(py>y1)y1=py; }
+        }
+        x.putImageData(img,0,0);
+        if(track && x1>=0){ bb = bb? [Math.min(bb[0],x0),Math.min(bb[1],y0),Math.max(bb[2],x1),Math.max(bb[3],y1)] : [x0,y0,x1,y1]; }
+        frames++;
+        if(frames===15 && bb){ // חותכים את השוליים השקופים כדי שהדמות תעמוד צמודה לכותרת
+          const mx=(bb[2]-bb[0])*.12+8, my=(bb[3]-bb[1])*.08+8;
+          const cx0=Math.max(0,bb[0]-mx), cy0=Math.max(0,bb[1]-my), cx1=Math.min(W,bb[2]+mx), cy1=Math.min(H,bb[3]+my);
+          crop=[cx0,cy0,cx1-cx0,cy1-cy0]; cv.width=crop[2]|0; cv.height=crop[3]|0; cv.classList.add("cropped");
+        }
+      }
+      out.clearRect(0,0,cv.width,cv.height);
+      if(crop) out.drawImage(off,crop[0],crop[1],crop[2],crop[3],0,0,cv.width,cv.height); else out.drawImage(off,0,0);
+    }
+    if(v.requestVideoFrameCallback && !v.paused) v.requestVideoFrameCallback(draw); else requestAnimationFrame(draw);
+  };
+  draw();
+}
 async function playFxVideo(ev, title, preview){
   if(document.querySelector(".fxvid")) return true;
   let list;
@@ -1530,15 +1572,16 @@ async function playFxVideo(ev, title, preview){
   const rec=list[Math.random()*list.length|0];
   const url=URL.createObjectURL(rec.blob);
   const w=document.createElement("div"); w.className="fxvid";
-  w.innerHTML=`<div class="fxvbox"><div class="fxvtitle">${ev==="finale"?"העונה הסתיימה!":"סיימת!"}</div><video playsinline preload="auto"></video>${title?`<div class="fxvcap" dir="auto">${esc(title)}</div>`:""}<button class="fxvx" aria-label="סגור">✕</button></div>`;
+  w.innerHTML=`<div class="fxvtitle">${ev==="finale"?"העונה הסתיימה!":"סיימת!"}</div><canvas class="fxchar"></canvas>${title?`<div class="fxvcap" dir="auto">${esc(title)}</div>`:""}<video playsinline preload="auto"></video>`;
   document.body.appendChild(w);
   fxBursts(w);
   const v=w.querySelector("video"); v.src=url;
-  let closed=false; const close=()=>{ if(closed) return; closed=true; w.classList.add("out"); setTimeout(()=>{ w.remove(); URL.revokeObjectURL(url); },400); };
-  w.querySelector('.fxvbox').onclick=close; v.onended=close; v.onerror=close;
+  let closed=false; const close=()=>{ if(closed) return; closed=true; w.classList.add("out"); setTimeout(()=>{ w.remove(); URL.revokeObjectURL(url); },500); };
+  w.querySelector(".fxchar").onclick=close; v.onended=close; v.onerror=close;
   setTimeout(close, 20000); // סרטון ארוך נעצר אחרי 20 שניות
   try{ navigator.vibrate && navigator.vibrate([30,40,60]); }catch(_){}
   try{ await v.play(); }catch(_){ v.muted=true; try{ await v.play(); }catch(e){ close(); return false; } }
+  keyLoop(v, w.querySelector(".fxchar"), rec, ()=>!closed);
   return true;
 }
 async function fillFxCard(){
@@ -1546,7 +1589,7 @@ async function fillFxCard(){
   const all=await fxAll();
   box.innerHTML=Object.entries(FX_EVENTS).map(([ev,label])=>{ const l=all.filter(r=>r.ev===ev);
     return `<div class="fxev"><div class="segl">${label}</div>
-      ${l.length?l.map(r=>`<div class="fxrow"><span class="fxname">🎞️ ${esc(r.name||"סרטון")} <small>${(r.blob.size/1048576).toFixed(1)}MB</small></span><button class="btn" data-fxplay="${r.id}">▶</button><button class="btn" data-fxdel="${r.id}" aria-label="מחק">🗑</button></div>`).join(""):`<p class="note">אין סרטונים. תתנגן האנימציה הרגילה.</p>`}
+      ${l.length?l.map(r=>`<div class="fxrow"><span class="fxname">🎞️ ${esc(r.name||"סרטון")} <small>${(r.blob.size/1048576).toFixed(1)}MB</small></span><button class="btn fxkey" data-fxkey="${r.id}" aria-pressed="${r.key!==false}" title="הסרת רקע">${r.key!==false?"✂️ בלי רקע":"▭ עם רקע"}</button><button class="btn" data-fxplay="${r.id}">▶</button><button class="btn" data-fxdel="${r.id}" aria-label="מחק">🗑</button></div>`).join(""):`<p class="note">אין סרטונים. תתנגן האנימציה הרגילה.</p>`}
       <label class="btn fxadd">+ הוסף סרטון<input type="file" accept="video/*" data-fxadd="${ev}" hidden></label></div>`; }).join("");
   box.querySelectorAll("[data-fxadd]").forEach(inp=>inp.onchange=async()=>{
     const f=inp.files&&inp.files[0]; if(!f) return;
@@ -1555,6 +1598,7 @@ async function fillFxCard(){
     fillFxCard();
   });
   box.querySelectorAll("[data-fxdel]").forEach(b=>b.onclick=async()=>{ await fxDel(+b.dataset.fxdel); toast("הסרטון נמחק"); fillFxCard(); });
+  box.querySelectorAll("[data-fxkey]").forEach(b=>b.onclick=async()=>{ const r=all.find(x=>x.id===+b.dataset.fxkey); if(!r) return; r.key=(r.key===false); await fxPut(r); toast(r.key?"הרקע יוסר – רק הדמות תופיע":"הסרטון יוצג עם הרקע שלו"); fillFxCard(); });
   box.querySelectorAll("[data-fxplay]").forEach(b=>b.onclick=()=>{ const r=all.find(x=>x.id===+b.dataset.fxplay); if(r) playFxVideo(r.ev, "דוגמה", r); });
 }
 
@@ -2929,7 +2973,7 @@ function renderSettings(){
     ${syncCfg()?`<div class="card"><h2>✨ עוזר AI</h2><p>${aiHasKey?"מחובר ל-Gemini של גוגל.":"עוד לא חובר. לחץ על ✨ למעלה כדי לחבר."}</p>${aiHasKey?`<button class="btn" id="aiKeyDel">החלף או הסר את המפתח</button>`:""}</div>`:""}
     <div class="card"><h2>${uiEn()?"Phone storage":"זיכרון בטלפון"}</h2><div id="memBox"><p class="note">${uiEn()?"Calculating…":"מחשב…"}</p></div></div>
     ${notifCardHTML().replace('style="margin-top:16px"','')}
-    <div class="card" id="fxCard"><h2>🎬 סרטוני חגיגה</h2><p class="note">אפשר להוסיף סרטונים משלך שיתנגנו במקום האנימציה. אם הוספת כמה, נבחר אחד באקראי בכל פעם. הסרטונים נשמרים רק בטלפון הזה.</p><div id="fxBox"><p class="note">טוען…</p></div></div>
+    <div class="card" id="fxCard"><h2>🎬 סרטוני חגיגה</h2><p class="note">אפשר להוסיף סרטונים משלך שיתנגנו במקום האנימציה. האפליקציה מסירה את הרקע ומשאירה רק את הדמות על המסך – הכי טוב עם סרטון על רקע אחיד (מסך ירוק, לבן או שחור). אם הוספת כמה, נבחר אחד באקראי. הסרטונים נשמרים רק בטלפון הזה.</p><div id="fxBox"><p class="note">טוען…</p></div></div>
     <div class="card"><h2>גיבוי</h2><p>שומר קובץ עם כל ${n} האנימות, הסטטוסים והציונים. שמור אותו בדרייב או שלח לעצמך. גיבוי אחרון: ${lb}.</p>
       <div class="actions"><button class="btn primary" id="bk">הורד קובץ גיבוי</button></div></div>
     <div class="card"><h2>שחזור</h2><p>טוען קובץ גיבוי. אנימות שכבר ברשימה יתעדכנו לפי הקובץ, ושאר הרשימה נשארת.</p>
