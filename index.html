@@ -476,8 +476,10 @@ header.top .bellbtn{margin-inline-start:auto}
 .fxvcap{position:relative;margin-top:6px;font-size:14px;font-weight:700;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px 12px;max-width:80vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.2)}
 @keyframes fxRise{from{transform:translateY(40%);opacity:0}to{transform:translateY(0);opacity:1}}
 @keyframes fxGlow{from{transform:scale(1)}to{transform:scale(1.07)}}
-.fxev{margin:10px 0}.fxrow{display:flex;align-items:center;gap:6px;margin:6px 0}.fxname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fxname small{opacity:.6}
+.fxev{margin:10px 0}.fxrow{display:flex;align-items:center;gap:6px;margin:6px 0}.fxname{flex:1 1 100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fxname small{opacity:.6}
 .fxadd{display:inline-block;margin-top:4px;cursor:pointer}
+.fxtol{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:10px;padding:8px 6px;font:inherit}
+.fxrow{flex-wrap:wrap}
 @keyframes fxIn{from{opacity:0}to{opacity:1}}
 @keyframes mPop2{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
 .donefx{position:fixed;inset:0;pointer-events:none;z-index:9998;display:flex;align-items:center;justify-content:center}
@@ -575,8 +577,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=149"></script>
-<script src="i18n-en.js?v=149"></script>
+<script src="he-names.js?v=150"></script>
+<script src="i18n-en.js?v=150"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -604,7 +606,7 @@ let db = load();
 setTimeout(()=>{ try{ snapStatuses(); }catch(_){} },0);
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 149;
+const APP_VERSION = 150;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -1527,7 +1529,7 @@ function fxBursts(host){
 // מסיר רקע אחיד (מסך ירוק / לבן / שחור) מהסרטון בזמן אמת, כדי שהדמות תעמוד ישר על האפליקציה
 function keyLoop(v, cv, rec, alive){
   const off=document.createElement("canvas"), x=off.getContext("2d",{willReadFrequently:true}), out=cv.getContext("2d");
-  let bg=null, W=0, H=0, frames=0, bb=null, crop=null;
+  let bg=null, W=0, H=0, frames=0, bb=null, crop=null, dist0=null, mark=null, queue=null;
   const tol=(rec.tol||70), soft=tol*.6;
   const draw=()=>{
     if(!alive()) return;
@@ -1540,13 +1542,28 @@ function keyLoop(v, cv, rec, alive){
           let r=0,g=0,b=0,n=0; for(const [cx,cy] of [[2,2],[W-7,2],[2,H-7],[W-7,H-7]]) for(let yy=0;yy<5;yy++) for(let xx=0;xx<5;xx++){ const i=((cy+yy)*W+cx+xx)*4; r+=d[i];g+=d[i+1];b+=d[i+2];n++; }
           bg=[r/n,g/n,b/n];
         }
-        const [br,bgc,bb2]=bg, green = bgc>br+30 && bgc>bb2+30, track=frames<15;
+        const [br,bgc,bb2]=bg, green = bgc>br+40 && bgc>bb2+40, track=frames<15, N=W*H;
+        // 1) כמה כל פיקסל רחוק מצבע הרקע
+        if(!dist0 || dist0.length!==N){ dist0=new Float32Array(N); mark=new Uint8Array(N); queue=new Int32Array(N); }
+        for(let i=0,p=0;p<N;i+=4,p++){ const dr=d[i]-br, dg=d[i+1]-bgc, db=d[i+2]-bb2; dist0[p]=Math.sqrt(dr*dr+dg*dg+db*db); }
+        // 2) רקע = רק מה שמחובר לשולי המסגרת (מילוי מהקצוות), כך שחלקים בהירים/כהים בתוך הדמות לא נעלמים
+        mark.fill(0); let qh=0, qt=0;
+        const seed=p=>{ if(!mark[p] && dist0[p]<tol){ mark[p]=1; queue[qt++]=p; } };
+        for(let px=0;px<W;px++){ seed(px); seed((H-1)*W+px); }
+        for(let py=0;py<H;py++){ seed(py*W); seed(py*W+W-1); }
+        while(qh<qt){ const p=queue[qh++], px=p%W;
+          if(px>0) seed(p-1); if(px<W-1) seed(p+1); if(p>=W) seed(p-W); if(p<N-W) seed(p+W); }
+        // במסך ירוק אמיתי מורידים גם "חורים" ירוקים סגורים (בין יד לגוף), אבל רק כשהצבע כמעט זהה לרקע
+        const hole = green && rec.holes!==false ? tol*.35 : -1;
         let x0=W,y0=H,x1=-1,y1=-1;
-        for(let i=0,p=0;i<d.length;i+=4,p++){
-          const dr=d[i]-br, dg=d[i+1]-bgc, db=d[i+2]-bb2, dist=Math.sqrt(dr*dr+dg*dg+db*db);
-          if(dist<tol){ d[i+3]=0; continue; }
-          if(dist<tol+soft){ d[i+3]=255*(dist-tol)/soft; if(green){ const m=Math.max(d[i],d[i+2]); if(d[i+1]>m) d[i+1]=m; } }
-          else if(green){ const m=Math.max(d[i],d[i+2]); if(d[i+1]>m+40) d[i+1]=m+40; }
+        for(let i=0,p=0;p<N;i+=4,p++){
+          const dist=dist0[p];
+          if(mark[p] || dist<hole){ d[i+3]=0; continue; }
+          // קצוות רכים רק ליד הרקע (שכן שסומן כרקע)
+          if(dist<tol+soft){ const px=p%W;
+            const nb=(px>0&&mark[p-1])||(px<W-1&&mark[p+1])||(p>=W&&mark[p-W])||(p<N-W&&mark[p+W]);
+            if(nb){ d[i+3]=Math.min(d[i+3],255*Math.max(0,dist-tol*.6)/(tol*.4+soft)); if(green){ const m=Math.max(d[i],d[i+2]); if(d[i+1]>m) d[i+1]=m; } }
+          } else if(green){ const m=Math.max(d[i],d[i+2]); if(d[i+1]>m+50) d[i+1]=m+50; }
           if(track && d[i+3]>60){ const px=p%W, py=(p/W)|0; if(px<x0)x0=px; if(px>x1)x1=px; if(py<y0)y0=py; if(py>y1)y1=py; }
         }
         x.putImageData(img,0,0);
@@ -1589,7 +1606,7 @@ async function fillFxCard(){
   const all=await fxAll();
   box.innerHTML=Object.entries(FX_EVENTS).map(([ev,label])=>{ const l=all.filter(r=>r.ev===ev);
     return `<div class="fxev"><div class="segl">${label}</div>
-      ${l.length?l.map(r=>`<div class="fxrow"><span class="fxname">🎞️ ${esc(r.name||"סרטון")} <small>${(r.blob.size/1048576).toFixed(1)}MB</small></span><button class="btn fxkey" data-fxkey="${r.id}" aria-pressed="${r.key!==false}" title="הסרת רקע">${r.key!==false?"✂️ בלי רקע":"▭ עם רקע"}</button><button class="btn" data-fxplay="${r.id}">▶</button><button class="btn" data-fxdel="${r.id}" aria-label="מחק">🗑</button></div>`).join(""):`<p class="note">אין סרטונים. תתנגן האנימציה הרגילה.</p>`}
+      ${l.length?l.map(r=>`<div class="fxrow"><span class="fxname">🎞️ ${esc(r.name||"סרטון")} <small>${(r.blob.size/1048576).toFixed(1)}MB</small></span><button class="btn fxkey" data-fxkey="${r.id}" aria-pressed="${r.key!==false}" title="הסרת רקע">${r.key!==false?"✂️ בלי רקע":"▭ עם רקע"}</button>${r.key!==false?`<select class="fxtol" data-fxtol="${r.id}" aria-label="עוצמת הסרת רקע"><option value="40"${(r.tol||70)==40?" selected":""}>עדין</option><option value="70"${(r.tol||70)==70?" selected":""}>רגיל</option><option value="100"${(r.tol||70)==100?" selected":""}>חזק</option></select>`:""}<button class="btn" data-fxplay="${r.id}">▶</button><button class="btn" data-fxdel="${r.id}" aria-label="מחק">🗑</button></div>`).join(""):`<p class="note">אין סרטונים. תתנגן האנימציה הרגילה.</p>`}
       <label class="btn fxadd">+ הוסף סרטון<input type="file" accept="video/*" data-fxadd="${ev}" hidden></label></div>`; }).join("");
   box.querySelectorAll("[data-fxadd]").forEach(inp=>inp.onchange=async()=>{
     const f=inp.files&&inp.files[0]; if(!f) return;
@@ -1599,6 +1616,7 @@ async function fillFxCard(){
   });
   box.querySelectorAll("[data-fxdel]").forEach(b=>b.onclick=async()=>{ await fxDel(+b.dataset.fxdel); toast("הסרטון נמחק"); fillFxCard(); });
   box.querySelectorAll("[data-fxkey]").forEach(b=>b.onclick=async()=>{ const r=all.find(x=>x.id===+b.dataset.fxkey); if(!r) return; r.key=(r.key===false); await fxPut(r); toast(r.key?"הרקע יוסר – רק הדמות תופיע":"הסרטון יוצג עם הרקע שלו"); fillFxCard(); });
+  box.querySelectorAll("[data-fxtol]").forEach(sel=>sel.onchange=async()=>{ const r=all.find(x=>x.id===+sel.dataset.fxtol); if(!r) return; r.tol=+sel.value; await fxPut(r); toast(r.tol==40?"עדין: פחות חלקים מהדמות ייעלמו":r.tol==100?"חזק: מסיר יותר רקע":"רגיל"); });
   box.querySelectorAll("[data-fxplay]").forEach(b=>b.onclick=()=>{ const r=all.find(x=>x.id===+b.dataset.fxplay); if(r) playFxVideo(r.ev, "דוגמה", r); });
 }
 
@@ -2973,7 +2991,7 @@ function renderSettings(){
     ${syncCfg()?`<div class="card"><h2>✨ עוזר AI</h2><p>${aiHasKey?"מחובר ל-Gemini של גוגל.":"עוד לא חובר. לחץ על ✨ למעלה כדי לחבר."}</p>${aiHasKey?`<button class="btn" id="aiKeyDel">החלף או הסר את המפתח</button>`:""}</div>`:""}
     <div class="card"><h2>${uiEn()?"Phone storage":"זיכרון בטלפון"}</h2><div id="memBox"><p class="note">${uiEn()?"Calculating…":"מחשב…"}</p></div></div>
     ${notifCardHTML().replace('style="margin-top:16px"','')}
-    <div class="card" id="fxCard"><h2>🎬 סרטוני חגיגה</h2><p class="note">אפשר להוסיף סרטונים משלך שיתנגנו במקום האנימציה. האפליקציה מסירה את הרקע ומשאירה רק את הדמות על המסך – הכי טוב עם סרטון על רקע אחיד (מסך ירוק, לבן או שחור). אם הוספת כמה, נבחר אחד באקראי. הסרטונים נשמרים רק בטלפון הזה.</p><div id="fxBox"><p class="note">טוען…</p></div></div>
+    <div class="card" id="fxCard"><h2>🎬 סרטוני חגיגה</h2><p class="note">אפשר להוסיף סרטונים משלך שיתנגנו במקום האנימציה. האפליקציה מסירה את הרקע ומשאירה רק את הדמות על המסך – הכי טוב עם סרטון על רקע אחיד (מסך ירוק, לבן או שחור). אם חלקים מהדמות נעלמים, בחר "עדין"; אם נשאר רקע, בחר "חזק". אם הוספת כמה, נבחר אחד באקראי. הסרטונים נשמרים רק בטלפון הזה.</p><div id="fxBox"><p class="note">טוען…</p></div></div>
     <div class="card"><h2>גיבוי</h2><p>שומר קובץ עם כל ${n} האנימות, הסטטוסים והציונים. שמור אותו בדרייב או שלח לעצמך. גיבוי אחרון: ${lb}.</p>
       <div class="actions"><button class="btn primary" id="bk">הורד קובץ גיבוי</button></div></div>
     <div class="card"><h2>שחזור</h2><p>טוען קובץ גיבוי. אנימות שכבר ברשימה יתעדכנו לפי הקובץ, ושאר הרשימה נשארת.</p>
