@@ -579,8 +579,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=156"></script>
-<script src="i18n-en.js?v=156"></script>
+<script src="he-names.js?v=157"></script>
+<script src="i18n-en.js?v=157"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -608,7 +608,7 @@ let db = load();
 setTimeout(()=>{ try{ snapStatuses(); }catch(_){} },0);
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 156;
+const APP_VERSION = 157;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -1531,7 +1531,7 @@ function fxBursts(host){
 // מסיר רקע אחיד (מסך ירוק / לבן / שחור) מהסרטון בזמן אמת, כדי שהדמות תעמוד ישר על האפליקציה
 function keyLoop(v, cv, rec, alive){
   const off=document.createElement("canvas"), x=off.getContext("2d",{willReadFrequently:true}), out=cv.getContext("2d");
-  let bg=null, W=0, H=0, FW=0, FH=0, K=1, frames=0, bb=null, crop=null, dist0=null, mark=null, queue=null, prevA=null;
+  let bg=null, W=0, H=0, FW=0, FH=0, K=1, frames=0, bb=null, crop=null, dist0=null, mark=null, queue=null, prevA=null, er=null, tmp=null;
   const tol=(rec.tol||70), soft=tol*.6;
   const draw=()=>{
     if(!alive()) return;
@@ -1552,13 +1552,29 @@ function keyLoop(v, cv, rec, alive){
         if(!dist0 || dist0.length!==N){ dist0=new Float32Array(N); mark=new Uint8Array(N); queue=new Int32Array(N); prevA=new Uint8Array(N); }
         for(let i=0,p=0;p<N;i+=4,p++){ const dr=d[i]-br, dg=d[i+1]-bgc, db=d[i+2]-bb2; dist0[p]=Math.sqrt(dr*dr+dg*dg+db*db); }
         // 2) רקע = רק מה שמחובר לשולי המסגרת (מילוי מהקצוות), כך שחלקים בהירים/כהים בתוך הדמות לא נעלמים
+        // 2א) "רקע אמיתי" = אזור דומה לרקע ברוחב של לפחות 5 פיקסלים. ברק צר על עור/בגד לא נחשב,
+        //     כך שהמחיקה לא "זולגת" דרכו לתוך הדמות
+        if(!er || er.length!==N){ er=new Uint8Array(N); tmp=new Uint8Array(N); }
+        for(let p=0;p<N;p++) tmp[p] = dist0[p] < (prevA[p]>200?tol*.55:tol) ? 1:0;
+        const R=2;
+        for(let py=0;py<H;py++){ let run=R+1; const o=py*W; // שחיקה אופקית (מחוץ למסגרת נחשב רקע)
+          for(let px=0;px<W;px++){ run = tmp[o+px]? run+1 : 0; er[o+px]=run; } }
+        for(let py=0;py<H;py++){ const o=py*W;
+          for(let px=W-1, run=R+1; px>=0; px--){ run = tmp[o+px]? run+1 : 0; er[o+px] = (Math.min(er[o+px],run) > R) ? 1 : 0; } }
+        for(let px=0;px<W;px++){ let run=R+1; // שחיקה אנכית
+          for(let py=0;py<H;py++){ const p=py*W+px; run = er[p]? run+1 : 0; tmp[p]=run; } }
+        for(let px=0;px<W;px++){ for(let py=H-1, run=R+1; py>=0; py--){ const p=py*W+px; const e=er[p]; run = e? run+1 : 0; er[p] = (Math.min(tmp[p],run) > R) ? 1 : 0; } }
         mark.fill(0); let qh=0, qt=0;
-        // היסטרזיס: פיקסל שהיה חלק מהדמות בפריים הקודם צריך להיות הרבה יותר קרוב לרקע כדי להימחק (מונע הבהובים ורגל "שקופה")
-        const seed=p=>{ if(!mark[p] && dist0[p]<(prevA[p]>200?tol*.55:tol)){ mark[p]=1; queue[qt++]=p; } };
+        const seed=p=>{ if(!mark[p] && er[p]){ mark[p]=1; queue[qt++]=p; } };
         for(let px=0;px<W;px++){ seed(px); seed((H-1)*W+px); }
         for(let py=0;py<H;py++){ seed(py*W); seed(py*W+W-1); }
         while(qh<qt){ const p=queue[qh++], px=p%W;
           if(px>0) seed(p-1); if(px<W-1) seed(p+1); if(p>=W) seed(p-W); if(p<N-W) seed(p+W); }
+        // 2ב) מרחיבים בחזרה 2 פיקסלים (רק לתוך פיקסלים שדומים לרקע) כדי שהקצה של הדמות יהיה נקי
+        for(let it=0; it<R; it++){ const add=[];
+          for(let p=0;p<N;p++){ if(mark[p]) continue; if(dist0[p]>=tol) continue; const px=p%W;
+            if((px>0&&mark[p-1])||(px<W-1&&mark[p+1])||(p>=W&&mark[p-W])||(p<N-W&&mark[p+W])) add.push(p); }
+          for(const p of add) mark[p]=1; if(!add.length) break; }
         // במסך ירוק אמיתי מורידים גם "חורים" ירוקים סגורים (בין יד לגוף), אבל רק כשהצבע כמעט זהה לרקע
         const hole = green && rec.holes!==false ? tol*.35 : -1;
         let x0=W,y0=H,x1=-1,y1=-1;
@@ -1573,9 +1589,9 @@ function keyLoop(v, cv, rec, alive){
           } else if(green){ const m=Math.max(d[i],d[i+2]); if(d[i+1]>m+50) d[i+1]=m+50; }
           if(d[i+3]>60){ const px=p%W, py=(p/W)|0; if(px<x0)x0=px; if(px>x1)x1=px; if(py<y0)y0=py; if(py>y1)y1=py; }
         }
-        // מסגרת של 2 פיקסלים תמיד שקופה – מעלים קווים ורעש בצדי הסרטון
-        for(let px=0;px<W;px++) for(const py of [0,1,H-2,H-1]) d[(py*W+px)*4+3]=0;
-        for(let py=0;py<H;py++) for(const px of [0,1,W-2,W-1]) d[(py*W+px)*4+3]=0;
+        // מסגרת של 3 פיקסלים תמיד שקופה – מעלים קווים ורעש בצדי הסרטון
+        for(let px=0;px<W;px++) for(const py of [0,1,2,H-3,H-2,H-1]) d[(py*W+px)*4+3]=0;
+        for(let py=0;py<H;py++) for(const px of [0,1,2,W-3,W-2,W-1]) d[(py*W+px)*4+3]=0;
         for(let i=3,p=0;p<N;i+=4,p++) prevA[p]=d[i];
         x.putImageData(img,0,0);
         if(x1>=0){ bb = bb? [Math.min(bb[0],x0),Math.min(bb[1],y0),Math.max(bb[2],x1),Math.max(bb[3],y1)] : [x0,y0,x1,y1]; }
