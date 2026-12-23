@@ -17,7 +17,7 @@
 <link rel="preconnect" href="https://cdn.myanimelist.net">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Secular+One&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Secular+One&family=Fredoka:wght@600;700&display=swap">
 <script>
 // מצב תצוגה נקבע מיד בפתיחה (לפני שהעמוד מצויר), לפי מה שבחרת בפעם האחרונה
 try{ var _p=JSON.parse(localStorage.getItem("animeTracker.v1.prefs")||"{}"); var _t=_p.theme==="light"||_p.theme==="dark"?_p.theme:(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"); document.documentElement.setAttribute("data-theme",_t); }catch(e){}
@@ -472,8 +472,11 @@ header.top .bellbtn{margin-inline-start:auto}
 .fxvid video{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
 .fxfw{position:absolute;inset:0;pointer-events:none}
 .fxchar{pointer-events:auto;display:block;max-width:86vw;max-height:52vh;filter:drop-shadow(0 8px 18px rgba(0,0,0,.35));animation:fxRise .6s cubic-bezier(.2,1.4,.4,1) both}
-.fxvtitle{position:relative;font-size:40px;font-weight:900;letter-spacing:.5px;margin-bottom:6px;color:#ffd166;-webkit-text-stroke:2px #4a1d6b;paint-order:stroke fill;text-shadow:0 0 14px rgba(255,209,102,.9),0 0 30px rgba(239,71,111,.7),0 4px 10px rgba(0,0,0,.35);animation:mPop2 .5s .2s cubic-bezier(.2,1.6,.4,1) both,fxGlow 1.2s .7s ease-in-out infinite alternate}
-.fxvcap{position:relative;margin-top:6px;font-size:14px;font-weight:700;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px 12px;max-width:80vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.2)}
+.fxvtitle{position:relative;font-family:"Fredoka",var(--display);font-size:46px;font-weight:700;line-height:1;letter-spacing:.5px;margin-bottom:8px;color:#ffd166;-webkit-text-stroke:2px #4a1d6b;paint-order:stroke fill;text-shadow:0 0 14px rgba(255,209,102,.9),0 0 30px rgba(239,71,111,.7),0 4px 10px rgba(0,0,0,.35);animation:mPop2 .5s .2s cubic-bezier(.2,1.6,.4,1) both,fxGlow 1.2s .7s ease-in-out infinite alternate}
+.fxvcap{position:relative;margin:0 0 10px;font-family:"Fredoka",var(--display);font-weight:700;font-size:24px;line-height:1.15;text-align:center;max-width:88vw;padding:0 10px;
+  background:linear-gradient(90deg,#ff7eb3,#b388ff,#4cc9f0);-webkit-background-clip:text;background-clip:text;color:transparent;
+  -webkit-text-stroke:.6px rgba(255,255,255,.55);filter:drop-shadow(0 0 1.5px #2a1050) drop-shadow(0 0 1.5px #2a1050) drop-shadow(0 3px 6px rgba(0,0,0,.45));
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;animation:mPop2 .5s .45s cubic-bezier(.2,1.6,.4,1) both}
 @keyframes fxRise{from{transform:translateY(40%);opacity:0}to{transform:translateY(0);opacity:1}}
 @keyframes fxGlow{from{transform:scale(1)}to{transform:scale(1.07)}}
 .fxev{margin:10px 0}.fxrow{display:flex;align-items:center;gap:6px;margin:6px 0}.fxname{flex:1 1 100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fxname small{opacity:.6}
@@ -577,8 +580,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=150"></script>
-<script src="i18n-en.js?v=150"></script>
+<script src="he-names.js?v=151"></script>
+<script src="i18n-en.js?v=151"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -606,7 +609,7 @@ let db = load();
 setTimeout(()=>{ try{ snapStatuses(); }catch(_){} },0);
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 150;
+const APP_VERSION = 151;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -1589,7 +1592,7 @@ async function playFxVideo(ev, title, preview){
   const rec=list[Math.random()*list.length|0];
   const url=URL.createObjectURL(rec.blob);
   const w=document.createElement("div"); w.className="fxvid";
-  w.innerHTML=`<div class="fxvtitle">${ev==="finale"?"העונה הסתיימה!":"סיימת!"}</div><canvas class="fxchar"></canvas>${title?`<div class="fxvcap" dir="auto">${esc(title)}</div>`:""}<video playsinline preload="auto"></video>`;
+  w.innerHTML=`<div class="fxvtitle">${ev==="finale"?"העונה הסתיימה!":"סיימת!"}</div>${title?`<div class="fxvcap" dir="auto">${esc(title)}</div>`:""}<canvas class="fxchar"></canvas><video playsinline preload="auto"></video>`;
   document.body.appendChild(w);
   fxBursts(w);
   const v=w.querySelector("video"); v.src=url;
