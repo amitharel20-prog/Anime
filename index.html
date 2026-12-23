@@ -466,6 +466,17 @@ header.top .bellbtn{margin-inline-start:auto}
 .fbbadge.ann{background:#c46a10}
 .fbbadge.end{background:#7b3fe4}
 .fwx{position:fixed;inset:0;pointer-events:none;z-index:9999}
+.fxvid{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;animation:fxIn .3s both}
+.fxvid.out{transition:opacity .4s;opacity:0}
+.fxvbox{position:relative;max-width:92vw;animation:mPop2 .45s cubic-bezier(.2,1.5,.4,1) both}
+.fxvbox video{display:block;max-width:92vw;max-height:72vh;border-radius:18px;box-shadow:0 14px 40px rgba(0,0,0,.5);background:#000}
+.fxvcap{margin-top:10px;text-align:center;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.6)}
+.fxvcap b{display:block;font-size:20px}.fxvcap span{font-size:14px;opacity:.85}
+.fxvx{position:absolute;top:-12px;left:-12px;width:34px;height:34px;border-radius:50%;border:0;background:#fff;color:#111;font-size:16px;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+.fxev{margin:10px 0}.fxrow{display:flex;align-items:center;gap:6px;margin:6px 0}.fxname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fxname small{opacity:.6}
+.fxadd{display:inline-block;margin-top:4px;cursor:pointer}
+@keyframes fxIn{from{opacity:0}to{opacity:1}}
+@keyframes mPop2{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
 .donefx{position:fixed;inset:0;pointer-events:none;z-index:9998;display:flex;align-items:center;justify-content:center}
 .donefx .donebadge{position:relative;z-index:1;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:22px;padding:18px 26px;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.35);display:flex;flex-direction:column;align-items:center;gap:4px;max-width:78vw;animation:donePop .55s cubic-bezier(.2,1.6,.4,1) both}
 .donefx .donecheck{width:58px;height:58px;border-radius:50%;background:var(--s-done);color:#fff;font-size:34px;font-weight:900;display:flex;align-items:center;justify-content:center;margin-bottom:4px;animation:doneStamp .5s .15s cubic-bezier(.2,1.8,.4,1) both}
@@ -561,8 +572,8 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=146"></script>
-<script src="i18n-en.js?v=146"></script>
+<script src="he-names.js?v=147"></script>
+<script src="i18n-en.js?v=147"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -590,7 +601,7 @@ let db = load();
 setTimeout(()=>{ try{ snapStatuses(); }catch(_){} },0);
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 146;
+const APP_VERSION = 147;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -1481,9 +1492,50 @@ function sawPrequel(e){
   return (e.prequels||[]).some(pid=>{ const p=db.items[pid]; return p && (p.status==="done"||p.status==="watching"||watchedCount(p)>0); });
 }
 
+/* ---------- סרטוני חגיגה של המשתמש (נשמרים ב-IndexedDB בטלפון) ---------- */
+const FX_EVENTS = {done:"כשמסיימים אנימה (עוברת ל'נצפה')", finale:"כשעונה מסתיימת (יצא הפרק האחרון)"};
+function fxDB(){ return new Promise((res,rej)=>{ const r=indexedDB.open("anime-fx",1); r.onupgradeneeded=()=>r.result.createObjectStore("v",{keyPath:"id",autoIncrement:true}); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); }
+async function fxAll(){ try{ const d=await fxDB(); return await new Promise((res,rej)=>{ const q=d.transaction("v").objectStore("v").getAll(); q.onsuccess=()=>res(q.result||[]); q.onerror=()=>rej(q.error); }); }catch(_){ return []; } }
+async function fxPut(rec){ const d=await fxDB(); return new Promise((res,rej)=>{ const t=d.transaction("v","readwrite"); t.objectStore("v").put(rec); t.oncomplete=res; t.onerror=()=>rej(t.error); }); }
+async function fxDel(id){ const d=await fxDB(); return new Promise((res,rej)=>{ const t=d.transaction("v","readwrite"); t.objectStore("v").delete(id); t.oncomplete=res; t.onerror=()=>rej(t.error); }); }
+async function playFxVideo(ev, title, preview){
+  if(document.querySelector(".fxvid")) return true;
+  let list;
+  if(preview) list=[preview]; else { list=(await fxAll()).filter(r=>r.ev===ev); if(!list.length) return false; }
+  const rec=list[Math.random()*list.length|0];
+  const url=URL.createObjectURL(rec.blob);
+  const w=document.createElement("div"); w.className="fxvid";
+  w.innerHTML=`<div class="fxvbox"><video playsinline preload="auto"></video>${title?`<div class="fxvcap"><b>${ev==="finale"?"העונה הסתיימה! 🎆":"סיימת! ✓"}</b><span>${esc(title)}</span></div>`:""}<button class="fxvx" aria-label="סגור">✕</button></div>`;
+  document.body.appendChild(w);
+  const v=w.querySelector("video"); v.src=url;
+  let closed=false; const close=()=>{ if(closed) return; closed=true; w.classList.add("out"); setTimeout(()=>{ w.remove(); URL.revokeObjectURL(url); },400); };
+  w.onclick=close; v.onended=close; v.onerror=close;
+  setTimeout(close, 20000); // סרטון ארוך נעצר אחרי 20 שניות
+  try{ navigator.vibrate && navigator.vibrate([30,40,60]); }catch(_){}
+  try{ await v.play(); }catch(_){ v.muted=true; try{ await v.play(); }catch(e){ close(); return false; } }
+  return true;
+}
+async function fillFxCard(){
+  const box=$("#fxBox"); if(!box) return;
+  const all=await fxAll();
+  box.innerHTML=Object.entries(FX_EVENTS).map(([ev,label])=>{ const l=all.filter(r=>r.ev===ev);
+    return `<div class="fxev"><div class="segl">${label}</div>
+      ${l.length?l.map(r=>`<div class="fxrow"><span class="fxname">🎞️ ${esc(r.name||"סרטון")} <small>${(r.blob.size/1048576).toFixed(1)}MB</small></span><button class="btn" data-fxplay="${r.id}">▶</button><button class="btn" data-fxdel="${r.id}" aria-label="מחק">🗑</button></div>`).join(""):`<p class="note">אין סרטונים. תתנגן האנימציה הרגילה.</p>`}
+      <label class="btn fxadd">+ הוסף סרטון<input type="file" accept="video/*" data-fxadd="${ev}" hidden></label></div>`; }).join("");
+  box.querySelectorAll("[data-fxadd]").forEach(inp=>inp.onchange=async()=>{
+    const f=inp.files&&inp.files[0]; if(!f) return;
+    if(f.size>40*1048576){ toast("הסרטון גדול מדי (עד 40MB). נסה סרטון קצר יותר"); return; }
+    try{ await fxPut({ev:inp.dataset.fxadd, name:f.name, blob:f, added:Date.now()}); toast("הסרטון נוסף 🎬"); }catch(e){ toast("לא הצלחתי לשמור: "+e.message); }
+    fillFxCard();
+  });
+  box.querySelectorAll("[data-fxdel]").forEach(b=>b.onclick=async()=>{ await fxDel(+b.dataset.fxdel); toast("הסרטון נמחק"); fillFxCard(); });
+  box.querySelectorAll("[data-fxplay]").forEach(b=>b.onclick=()=>{ const r=all.find(x=>x.id===+b.dataset.fxplay); if(r) playFxVideo(r.ev, "דוגמה", r); });
+}
+
 /* ---------- חגיגת "סיימתי!" (כשאנימה עוברת לנצפה) – קונפטי + חותמת, שונה מהזיקוקים של סוף עונה ---------- */
-function doneCelebrate(title){
+async function doneCelebrate(title){
   if(document.querySelector(".donefx")) return;
+  if(await playFxVideo("done", title)) return;
   try{ navigator.vibrate && navigator.vibrate([30,40,60]); }catch(_){}
   const wrap=document.createElement("div"); wrap.className="donefx";
   wrap.innerHTML=`<div class="donebadge"><div class="donecheck">✓</div><b>סיימת!</b><span>${esc(title||"")}</span></div>`;
@@ -1510,7 +1562,8 @@ function doneCelebrate(title){
 }
 
 /* ---------- זיקוקים קטנים (כשעונה מסתיימת) ---------- */
-function fireworks(){
+async function fireworks(title){
+  if(await playFxVideo("finale", title||"")) return;
   if(matchMedia("(prefers-reduced-motion: reduce)").matches || document.querySelector(".fwx")) return;
   const c=document.createElement("canvas"); c.className="fwx"; const dpr=Math.min(2,devicePixelRatio||1);
   const W=innerWidth, H=innerHeight; c.width=W*dpr; c.height=H*dpr; document.body.appendChild(c);
@@ -1693,7 +1746,7 @@ function addNotif(key, animeId, text, at, silent, cover){
   }
   return 1;
 }
-let finaleFx=0;
+let finaleFx=0, finaleT="";
 function buildNotifs(){
   let added=0; const now=Date.now();
   for(const e of Object.values(db.items)){
@@ -1712,13 +1765,13 @@ function buildNotifs(){
     // העונה הסתיימה (לכל העמודות חוץ מ"נטשתי"): התראה עם זיקוקים
     if(e.finale && e.status!=="dropped" && now-e.finale<14*DAY && e.episodes){
       const T=e.title, N=e.episodes;
-      if(addNotif(`ep:${e.id}:${N}`, e.id, `העונה של ${T} הסתיימה! 🎆 יצא הפרק האחרון (פרק ${N})`)){ added++; finaleFx=1; }
+      if(addNotif(`ep:${e.id}:${N}`, e.id, `העונה של ${T} הסתיימה! 🎆 יצא הפרק האחרון (פרק ${N})`)){ added++; finaleFx=1; finaleT=T; }
     }
     const n=newEps(e);
     if(n>0){ const latest=aired(e); added+=addNotif(`ep:${e.id}:${latest}`, e.id, n===1?`יצא פרק ${latest} של ${e.title}`:`יצאו ${n} פרקים חדשים של ${e.title} (עד פרק ${latest})`); }
   }
   if(added){ save(false); updateBell(); }
-  if(finaleFx && document.visibilityState==="visible"){ finaleFx=0; fireworks(); }
+  if(finaleFx && document.visibilityState==="visible"){ finaleFx=0; fireworks(finaleT); }
   return added;
 }
 function updateBell(){
@@ -1801,8 +1854,8 @@ async function loadPushLog(){
   try{
     const c=syncCfg(); if(!c || !navigator.onLine) return;
     const rows=await rpc(c,"get_push_log",{p_code:c.code}); let added=0;
-    let boom=0; (rows||[]).forEach(r=>{ if(r.key && r.body && addNotif(r.key, r.anime_id, r.body, Date.parse(r.at)||Date.now(), true, r.cover)){ added++; if(/🎆/.test(r.body)) boom=1; } });
-    if(boom && document.visibilityState==="visible") fireworks();
+    let boom=0; (rows||[]).forEach(r=>{ if(r.key && r.body && addNotif(r.key, r.anime_id, r.body, Date.parse(r.at)||Date.now(), true, r.cover)){ added++; if(/🎆/.test(r.body)){ boom=1; const e=db.items[r.anime_id]; if(e) finaleT=e.title; } } });
+    if(boom && document.visibilityState==="visible") fireworks(finaleT);
     if(added){ save(false); updateBell(); if(current.notifs) renderNotifs(); }
     // עונה חדשה שהוכרזה לאנימה שראית / שאתה בצפייה בה: מוסיפים אוטומטית ל"אצפה בעתיד" (פעם אחת בלבד; אם הסרת אותה, היא לא תחזור)
     const done=db.meta.annAdded||(db.meta.annAdded={});
@@ -2850,6 +2903,7 @@ function renderSettings(){
     ${syncCfg()?`<div class="card"><h2>✨ עוזר AI</h2><p>${aiHasKey?"מחובר ל-Gemini של גוגל.":"עוד לא חובר. לחץ על ✨ למעלה כדי לחבר."}</p>${aiHasKey?`<button class="btn" id="aiKeyDel">החלף או הסר את המפתח</button>`:""}</div>`:""}
     <div class="card"><h2>${uiEn()?"Phone storage":"זיכרון בטלפון"}</h2><div id="memBox"><p class="note">${uiEn()?"Calculating…":"מחשב…"}</p></div></div>
     ${notifCardHTML().replace('style="margin-top:16px"','')}
+    <div class="card" id="fxCard"><h2>🎬 סרטוני חגיגה</h2><p class="note">אפשר להוסיף סרטונים משלך שיתנגנו במקום האנימציה. אם הוספת כמה, נבחר אחד באקראי בכל פעם. הסרטונים נשמרים רק בטלפון הזה.</p><div id="fxBox"><p class="note">טוען…</p></div></div>
     <div class="card"><h2>גיבוי</h2><p>שומר קובץ עם כל ${n} האנימות, הסטטוסים והציונים. שמור אותו בדרייב או שלח לעצמך. גיבוי אחרון: ${lb}.</p>
       <div class="actions"><button class="btn primary" id="bk">הורד קובץ גיבוי</button></div></div>
     <div class="card"><h2>שחזור</h2><p>טוען קובץ גיבוי. אנימות שכבר ברשימה יתעדכנו לפי הקובץ, ושאר הרשימה נשארת.</p>
@@ -2880,6 +2934,7 @@ function renderSettings(){
   fillMemory();
   view.querySelectorAll("[data-th]").forEach(b=>b.onclick=()=>{ setTheme(b.dataset.th); view.querySelectorAll("[data-th]").forEach(x=>x.setAttribute("aria-pressed", x.dataset.th===prefs.theme)); });
   view.querySelectorAll("[data-lg]").forEach(b=>b.onclick=()=>setLang(b.dataset.lg));
+  fillFxCard();
   const akd=$("#aiKeyDel"); if(akd) akd.onclick=async()=>{ try{ await aiSaveKey(""); toast("המפתח הוסר"); renderSettings(); }catch(e){ toast(e.message); } };
   if(aiHasKey===null && syncCfg()) aiCheckKey().then(()=>{ if(current.tab==="settings" && !overlay()) renderSettings(); });
   view.querySelectorAll("[data-hn]").forEach(b=>b.onclick=()=>{ const v=b.dataset.hn==="1"; if(!!prefs.heNames===v) return; prefs.heNames=v; savePrefs(); applyHeNames(); renderSettings(); toast(v?"שמות האנימות יופיעו בעברית":"שמות האנימות יופיעו באנגלית"); });
