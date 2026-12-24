@@ -579,9 +579,9 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=161"></script>
-<script src="i18n-en.js?v=161"></script>
-<script src="tmdb-eps.js?v=161"></script>
+<script src="he-names.js?v=162"></script>
+<script src="i18n-en.js?v=162"></script>
+<script src="tmdb-eps.js?v=162"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -609,7 +609,7 @@ let db = load();
 setTimeout(()=>{ try{ snapStatuses(); }catch(_){} },0);
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 161;
+const APP_VERSION = 162;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -3535,6 +3535,8 @@ idle(async()=>{
   for(const id of ids){ if(document.visibilityState!=="visible") break; prefetchFull(id, true); await sleep(1500); }
 }, 10000);
 document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") loadPushLog(); });
+// חיבור כל האנימות ברשימה ל־TMDB ברקע (רק אם הדבקת מפתח), כדי שפרקים עם תמונות ייפתחו מיד
+idle(()=>{ if(typeof tmdbPrefetchAll==="function") tmdbPrefetchAll(); }, 15000);
 // שמות בעברית לכל הרשימה שלך ברקע, כדי שהחיפוש יעבוד בשתי השפות
 idle(()=>{ if(!heNamesOn()) return; const all=Object.values(db.items).filter(e=>e.status); let i=0; const step=()=>{ const end=Math.min(i+60,all.length); for(;i<end;i++) wantHe(all[i]); if(i<all.length) idle(step,200); }; step(); }, 3000);
 setTimeout(()=>{ syncNow(true); }, 600);

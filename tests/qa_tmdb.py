@@ -69,6 +69,14 @@ with sync_playwright() as p:
     pg.click("#tmFix"); pg.wait_for_timeout(300); chk(pg.locator("#tmQ").count()==1, f"{lang}: fixer")
     pg.click("#tmGo"); pg.wait_for_timeout(800); pg.locator("[data-tv='777']").click(); pg.wait_for_timeout(600)
     chk(pg.locator("[data-sn]").count()==2, f"{lang}: season picker"); pg.locator("[data-sn='2']").click(); pg.wait_for_timeout(300)
+    # החלטה מיידית בלי הבהוב: עם מיפוי שמור, הכרטיסים (או הרשימה הרגילה במקרה אי-התאמה) מופיעים מיד
+    sync=pg.evaluate("""()=>{ const d=JSON.parse(localStorage.getItem('animeTracker.eps.v1')); const out={};
+      d.map[100]={tv:777,season:1,count:25,name:'x'}; localStorage.setItem('animeTracker.eps.v1',JSON.stringify(d));
+      epsOpen.add(100); detailHTML(100,cacheMedia['100full']); out.cards=document.querySelectorAll('.tep').length; out.wait=!!document.querySelector('.tmwait');
+      d.map[101]={tv:777,season:1,count:25,name:'x'}; localStorage.setItem('animeTracker.eps.v1',JSON.stringify(d));
+      epsOpen.add(101); detailHTML(101,cacheMedia['101full']||undefined); out.rows=document.querySelectorAll('#tmBody .ep').length; out.note=(document.getElementById('tmNote')||{}).innerText||''; out.wait2=!!document.querySelector('.tmwait'); return out; }""")
+    chk(sync["cards"]==25 and not sync["wait"], f"{lang}: cached mapping should draw cards synchronously {sync}")
+    chk(sync["rows"]==12 and "TMDB" in sync["note"] and not sync["wait2"], f"{lang}: known mismatch should show regular list at once {sync}")
     pg.evaluate("go({tab:'list',detail:101})"); pg.wait_for_timeout(1500)
     pg.evaluate("epsOpen.add(101); detailHTML(101,cacheMedia['101full'])"); pg.wait_for_timeout(1800)
     chk(pg.locator("#tmBody .ep").count()==12 and pg.locator(".tep").count()==0 and "TMDB" in pg.inner_text("#tmNote"), f"{lang}: mismatch keeps regular list with a note")

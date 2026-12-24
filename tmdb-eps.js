@@ -15,13 +15,14 @@ const heOn={};                        // לכל אנימה: האם התקציר�
 const last={};                        // המצב האחרון שצויר, כדי לצייר מיד אחרי רענון המסך בלי קפיצה
 
 window.tmdbHostOn=function(base,e){ const f=(base&&base.format)||(e&&e.format)||''; return f!=='MOVIE'&&!!getKey(); };
+const bad=(n,cnt)=>!!cnt&&Math.abs(n-cnt)>Math.max(2,Math.round(cnt*0.05));
 const hostEl=()=>document.querySelector('#tmx[data-host]');
 function getKey(){ try{ return (localStorage.getItem(LS_KEY)||"").trim(); }catch(e){ return ""; } }
 function setKey(k){ try{ if(k) localStorage.setItem(LS_KEY,k); else localStorage.removeItem(LS_KEY); }catch(e){} }
 function readData(){ try{ const d=JSON.parse(localStorage.getItem(LS_DATA)||"{}"); return {map:d.map||{},cache:d.cache||{}}; }catch(e){ return {map:{},cache:{}}; } }
 function writeData(d){
   try{
-    const ks=Object.keys(d.cache); if(ks.length>24){ ks.sort((a,b)=>d.cache[a].t-d.cache[b].t).slice(0,ks.length-24).forEach(k=>delete d.cache[k]); }
+    const ks=Object.keys(d.cache); if(ks.length>40){ ks.sort((a,b)=>d.cache[a].t-d.cache[b].t).slice(0,ks.length-40).forEach(k=>delete d.cache[k]); }
     localStorage.setItem(LS_DATA,JSON.stringify(d));
   }catch(e){}
 }
@@ -45,7 +46,9 @@ function seasonNumHint(titles){
 }
 const dayNum=(y,m,d)=>Date.UTC(y,(m||1)-1,d||1)/864e5;
 async function resolve(id,base,e){
-  const data=readData(); if(data.map[id]) return data.map[id];
+  const data=readData(); const old=data.map[id];
+  if(old&&!old.none) return old;
+  if(old&&old.none&&Date.now()-old.none<14*864e5) return null;
   const titles=[base&&base.title&&base.title.english, base&&base.title&&base.title.romaji, e&&e.title].filter(Boolean);
   const year=(base&&(base.seasonYear||(base.startDate&&base.startDate.year)))||(e&&e.year)||null;
   let best=null;
@@ -67,7 +70,7 @@ async function resolve(id,base,e){
     }
     if(best&&best.sc>=6) break;
   }
-  if(!best) return null;
+  if(!best){ data.map[id]={none:Date.now()}; writeData(data); return null; }
   const tv=best.x.id, det=await tm("/tv/"+tv,{language:"en-US"});
   const seasons=(det.seasons||[]).filter(s=>s.season_number>0&&s.episode_count>0);
   let pick=null;
@@ -75,8 +78,8 @@ async function resolve(id,base,e){
   if(sd){ let bd=1e9; seasons.forEach(s=>{ if(!s.air_date) return; const p=s.air_date.split("-").map(Number); const d=Math.abs(dayNum(p[0],p[1],p[2])-sd); if(d<bd){ bd=d; pick=s; } }); if(bd>120) pick=null; }
   if(!pick){ const h=seasonNumHint(titles); if(h) pick=seasons.find(s=>s.season_number===h)||null; }
   if(!pick) pick=seasons.find(s=>s.season_number===1)||seasons[0]||null;
-  if(!pick) return null;
-  const rec={tv,season:pick.season_number,name:det.name||best.x.name};
+  if(!pick){ data.map[id]={none:Date.now()}; writeData(data); return null; }
+  const rec={tv,season:pick.season_number,name:det.name||best.x.name,count:pick.episode_count};
   data.map[id]=rec; writeData(data); return rec;
 }
 async function loadSeason(rec,refresh){
@@ -116,6 +119,7 @@ function css(){
 .tmx .tmk{flex:none;width:44px;height:44px;border-radius:50%;border:2px solid var(--muted);background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer;padding:0}
 .tmx .tmk svg{width:24px;height:24px}
 .tmx .tmk.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.tmx .tmwait .eps{display:none}
 .tmx .tnote{color:var(--muted);font-size:13px;margin:6px 2px}
 .tmx input.tk{width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg);direction:ltr}
 `;
@@ -167,6 +171,7 @@ function saveKeyHandler(id,e,base){
 }
 async function fill(id,e,base,refresh){
   const host=!!hostEl();
+  const unwait=()=>{ const b=document.getElementById('tmBody'); if(b) b.classList.remove('tmwait'); };
   const body=document.getElementById("tmBody"); if(!body||!open.has(id)&&!host) return;
   const note=host?document.getElementById("tmNote"):body;       // במצב מחליף: הודעות למעלה, והרשימה הרגילה נשארת עד שהכרטיסים מוכנים
   if(!getKey()){ note.innerHTML=keyBox(); saveKeyHandler(id,e,base); return; }
@@ -174,13 +179,13 @@ async function fill(id,e,base,refresh){
   try{
     const rec=await resolve(id,base,e);
     if(!document.getElementById("tmBody")) return;
-    if(!rec){ note.innerHTML=`<p class="tnote">${T("לא מצאתי את הסדרה הזו ב־TMDB, אז נשארת הרשימה הרגילה.","Couldn't find this show on TMDB, so the regular list is shown.")}</p><div class="tact"><button class="linkbtn" id="tmFix">${T("בחירה ידנית","Choose manually")}</button></div>`; const f=document.getElementById("tmFix"); if(f) f.onclick=()=>fixer(id,e,base); return; }
+    if(!rec){ unwait(); note.innerHTML=`<p class="tnote">${T("לא מצאתי את הסדרה הזו ב־TMDB, אז נשארת הרשימה הרגילה.","Couldn't find this show on TMDB, so the regular list is shown.")}</p><div class="tact"><button class="linkbtn" id="tmFix">${T("בחירה ידנית","Choose manually")}</button></div>`; const f=document.getElementById("tmFix"); if(f) f.onclick=()=>fixer(id,e,base); return; }
     const c=await loadSeason(rec,refresh);
     if(heOn[id]&&!c.he){ try{ await loadHe(rec); }catch(x){} }
     if(host){
       const cnt=+(hostEl().dataset.cnt)||0, n=(c.eps||[]).length;
-      if(cnt&&Math.abs(n-cnt)>Math.max(2,Math.round(cnt*0.05))){
-        note.innerHTML=`<p class="tnote">${T(`ב־TMDB יש ${n} פרקים לעונה הזו, ובאפליקציה ${cnt}, אז נשארת הרשימה הרגילה.`,`TMDB has ${n} episodes for this season but the app has ${cnt}, so the regular list is shown.`)}</p><div class="tact"><button class="linkbtn" id="tmFix">${T("זו לא הסדרה/העונה הנכונה?","Wrong show/season?")}</button></div>`;
+      if(bad(n,cnt)){
+        unwait(); note.innerHTML=`<p class="tnote">${T(`ב־TMDB יש ${n} פרקים לעונה הזו, ובאפליקציה ${cnt}, אז נשארת הרשימה הרגילה.`,`TMDB has ${n} episodes for this season but the app has ${cnt}, so the regular list is shown.`)}</p><div class="tact"><button class="linkbtn" id="tmFix">${T("זו לא הסדרה/העונה הנכונה?","Wrong show/season?")}</button></div>`;
         const f=document.getElementById("tmFix"); if(f) f.onclick=()=>fixer(id,e,base); return;
       }
       note.innerHTML="";
@@ -189,6 +194,7 @@ async function fill(id,e,base,refresh){
     bindBody(id,e,base,rec);
   }catch(err){
     if(!document.getElementById("tmBody")) return;
+    unwait();
     if(err&&err.message==="badkey"){ note.innerHTML=keyBox(T("המפתח לא התקבל ב־TMDB. בדוק שהעתקת אותו נכון ונסה שוב.","TMDB didn't accept the key. Check it and try again.")); setKey(""); saveKeyHandler(id,e,base); return; }
     note.innerHTML=`<p class="tnote">${T("לא הצלחתי לטעון עכשיו"+(host?", אז נשארת הרשימה הרגילה":"")+". נסה שוב עוד רגע.","Couldn't load right now"+(host?", so the regular list is shown":"")+". Try again in a moment.")}</p><div class="tact"><button class="linkbtn" id="tmRetry">${T("נסה שוב","Retry")}</button></div>`;
     const rt=document.getElementById("tmRetry"); if(rt) rt.onclick=()=>fill(id,e,base,true);
@@ -238,7 +244,7 @@ async function fixer(id,e,base){
           const det=await tm("/tv/"+b.dataset.tv,{language:"en-US"});
           const ss=(det.seasons||[]).filter(s=>s.season_number>0&&s.episode_count>0);
           res.innerHTML=ss.map(s=>`<button class="btn" data-sn="${s.season_number}">${T("עונה","Season")} ${s.season_number} · ${s.episode_count} ${T("פרקים","eps")}${s.air_date?` · ${E(s.air_date.slice(0,4))}`:""}</button>`).join("");
-          res.querySelectorAll("[data-sn]").forEach(sb=>sb.onclick=()=>{ const d=readData(); d.map[id]={tv:+b.dataset.tv,season:+sb.dataset.sn,name:det.name}; writeData(d); shown[id]=PAGE; heOn[id]=false; fill(id,e,base); });
+          res.querySelectorAll("[data-sn]").forEach(sb=>sb.onclick=()=>{ const d=readData(); const ss0=ss.find(z=>z.season_number===+sb.dataset.sn); d.map[id]={tv:+b.dataset.tv,season:+sb.dataset.sn,name:det.name,count:ss0?ss0.episode_count:undefined}; writeData(d); shown[id]=PAGE; heOn[id]=false; fill(id,e,base); });
         }catch(err){ res.innerHTML=`<p class="tnote">${T("שגיאה, נסה שוב","Error, try again")}</p>`; }
       });
     }catch(err){ res.innerHTML=`<p class="tnote">${T("שגיאה, נסה שוב","Error, try again")}</p>`; }
@@ -247,14 +253,41 @@ async function fixer(id,e,base){
 window.tmdbEpsBind=function(id,e,base,mark){
   css();
   last[id]=Object.assign(last[id]||{},{mark:mark||null,e:e});
-  if(hostEl()){                                    // מצב מחליף: הכרטיסים במקום רשימת הפרקים
-    const L=last[id];
-    if(L&&L.rec&&L.c&&getKey()){ draw(id,L.rec,L.c); bindBody(id,e,base,L.rec); }
-    else fill(id,e,base);
+  const hostNode=hostEl();
+  if(hostNode){                                    // מצב מחליף: הכרטיסים במקום רשימת הפרקים, בלי הבהוב של הרשימה הישנה
+    const L=last[id], body=document.getElementById("tmBody"), note=document.getElementById("tmNote");
+    const data=readData(), rec=data.map[id]&&!data.map[id].none?data.map[id]:null, cnt=+hostNode.dataset.cnt||0;
+    const noneNow=data.map[id]&&data.map[id].none&&Date.now()-data.map[id].none<14*864e5;
+    if(noneNow){ note.innerHTML=`<p class="tnote">${T("לא מצאתי את הסדרה הזו ב־TMDB, אז נשארת הרשימה הרגילה.","Couldn't find this show on TMDB, so the regular list is shown.")}</p><div class="tact"><button class="linkbtn" id="tmFix">${T("בחירה ידנית","Choose manually")}</button></div>`; const f=document.getElementById("tmFix"); if(f) f.onclick=()=>fixer(id,e,base); return; }
+    if(rec&&rec.count!=null&&bad(rec.count,cnt)){ note.innerHTML=`<p class="tnote">${T(`ב־TMDB יש ${rec.count} פרקים לעונה הזו, ובאפליקציה ${cnt}, אז נשארת הרשימה הרגילה.`,`TMDB has ${rec.count} episodes for this season but the app has ${cnt}, so the regular list is shown.`)}</p><div class="tact"><button class="linkbtn" id="tmFix">${T("זו לא הסדרה/העונה הנכונה?","Wrong show/season?")}</button></div>`; const f=document.getElementById("tmFix"); if(f) f.onclick=()=>fixer(id,e,base); return; }
+    const cached=rec&&data.cache[rec.tv+"_"+rec.season];
+    if(cached&&cached.eps&&Date.now()-cached.t<TTL){ draw(id,rec,(L&&L.c&&L.rec&&L.rec.tv===rec.tv&&L.rec.season===rec.season)?L.c:cached); bindBody(id,e,base,rec); return; }
+    body.classList.add("tmwait"); note.innerHTML=`<p class="tnote">${T("טוען פרקים…","Loading episodes…")}</p>`;
+    fill(id,e,base);
     return;
   }
   const hd=document.getElementById("tmHd"); if(!hd) return;
   hd.onclick=()=>{ if(open.has(id)) open.delete(id); else open.add(id); const arrow=hd.lastElementChild; hd.setAttribute("aria-expanded",open.has(id)); if(arrow) arrow.textContent=open.has(id)?"▲":"▼"; const b=document.getElementById("tmBody"); if(!open.has(id)){ if(b) b.innerHTML=""; } else fill(id,e,base); };
   if(open.has(id)) fill(id,e,base);
+};
+
+window.tmdbPrefetchAll=async function(){
+  // ברקע, בזמן שקט: מחבר כל אנימה ברשימה לסדרה ולעונה ב-TMDB מראש, כדי שהכרטיסים יופיעו מיד ובלי הבהוב
+  try{
+    if(!getKey()||!navigator.onLine||(navigator.connection&&navigator.connection.saveData)||typeof db==="undefined"||typeof anilist!=="function") return;
+    const data=readData();
+    const ids=Object.values(db.items).filter(it=>it&&it.status&&!(typeof isHidden==="function"&&isHidden(it))).map(it=>it.id).filter(id=>{ const m=data.map[id]; return !m||(m.none&&Date.now()-m.none>=14*864e5); });
+    let done=0;
+    for(let i=0;i<ids.length&&done<80;i+=40){
+      let media=[];
+      try{ const d=await anilist(`query($ids:[Int]){Page(perPage:40){media(id_in:$ids,type:ANIME){id format episodes seasonYear startDate{year month day} title{romaji english}}}}`,{ids:ids.slice(i,i+40)},2,true); media=(d.Page&&d.Page.media)||[]; }catch(x){ return; }
+      for(const m of media){
+        if(document.visibilityState!=="visible") return;
+        if(m.format==="MOVIE") continue;
+        try{ await resolve(m.id,m,db.items[m.id]); done++; }catch(x){ if(x&&(x.message==="badkey"||/^http429/.test(x.message))) return; }
+        await new Promise(r=>setTimeout(r,450));
+      }
+    }
+  }catch(x){}
 };
 })();
