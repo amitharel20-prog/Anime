@@ -5,7 +5,7 @@
 "use strict";
 const LS_KEY="animeTracker.tmdbKey", LS_DATA="animeTracker.eps.v1";
 const API="https://api.themoviedb.org/3", IMG="https://image.tmdb.org/t/p/w300";
-const PAGE=10, TTL=7*24*3600e3;
+const PAGE=20, TTL=7*24*3600e3;
 const isEn=()=>typeof uiEn==="function"&&uiEn();
 const T=(he,en)=>isEn()?en:he;
 const E=s=>typeof esc==="function"?esc(s):String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));

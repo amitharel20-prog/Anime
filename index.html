@@ -579,9 +579,9 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=159"></script>
-<script src="i18n-en.js?v=159"></script>
-<script src="tmdb-eps.js?v=159"></script>
+<script src="he-names.js?v=160"></script>
+<script src="i18n-en.js?v=160"></script>
+<script src="tmdb-eps.js?v=160"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -609,7 +609,7 @@ let db = load();
 setTimeout(()=>{ try{ snapStatuses(); }catch(_){} },0);
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 159;
+const APP_VERSION = 160;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -2917,6 +2917,7 @@ function detailHTML(id, m){
 
     ${chars.length?`<h3>דמויות עיקריות</h3><div class="chars">${chars.map(c=>`<div class="chr"><button type="button" data-char="${c.node.id}" data-ck="${esc(charKey(c.node.name.full||""))}" aria-label="${esc(c.node.name.full||"")}"><img data-ck="${esc(charKey(c.node.name.full||""))}" src="${esc((c.node.image&&(c.node.image.large||c.node.image.medium))||"")}" alt="" loading="lazy" decoding="async"${base&&base.isAdult?' class="adultimg"':""}><b class="cname" dir="auto">${esc(c.node.name.full||c.node.name.native||"")}</b>${c.va?`<small class="cva" dir="auto">🎙️ ${esc(c.va)}</small>`:""}</button></div>`).join("")}</div>`:""}
 
+    ${typeof tmdbEpsHTML==="function"?tmdbEpsHTML(id,e,base):""}
     ${showCount?(()=>{ const wc=watchedCount(e), open=epsOpen.has(id), fl=fillerOf(e);
       let nx=0; for(let n=1;n<=showCount;n++){ if(!((e.eps||{})[n]||{}).w){ nx=n; break; } }
       const airedN = base&&base.nextAiringEpisode ? base.nextAiringEpisode.episode-1 : showCount;
@@ -2933,7 +2934,6 @@ function detailHTML(id, m){
       return `<div class="ep${ftag?(fl.f.has(n)?" isfill":" ismix"):""}"><label><input type="checkbox" id="w${n}" data-ep="${n}" ${ep.w?"checked":""}>פרק ${n}${ftag}</label>
       <span class="ttl" dir="auto">${esc(cleanEpTitle(epTitles[i]))}${sched[n]?`<small class="epdate ${sched[n]>Date.now()?"future":""}">${sched[n]>Date.now()?"יוצא ב":"שודר ב"}${fmtDay(sched[n])}${sched[n]>Date.now()?` בשעה <bdi dir="ltr">${new Date(sched[n]).toLocaleTimeString(LOC(),{hour:"2-digit",minute:"2-digit"})}</bdi>`:""}</small>`:""}</span></div>`;}).join(""); })()}</div>`
     :(showCount?"":`<p class="desc">מספר הפרקים עוד לא ידוע ב־AniList.</p>`)}
-    ${typeof tmdbEpsHTML==="function"?tmdbEpsHTML(id,e,base):""}
     ${rels.some(r=>r.relationType==="PREQUEL"||r.relationType==="SEQUEL")?`<div id="woBox"><h3>סדר צפייה</h3><p class="note">טוען סדר צפייה…</p></div>`:""}
     ${rels.length?`<h3>עונות וסדרות קשורות</h3><div class="rel">${rels.map(r=>`<button data-rid="${r.node.id}"><img src="${esc(r.node.coverImage&&(r.node.coverImage.large||r.node.coverImage.medium)||"")}" alt="" loading="lazy" decoding="async"><em>${REL[r.relationType]||"קשור"}${r.node.seasonYear?" · "+r.node.seasonYear:""}</em><span>${tn({id:r.node.id,title:r.node.title})}</span></button>`).join("")}</div>`:""}
     ${recs.length?`<h3>אם אהבת את זו, אולי תאהב גם</h3><div class="rails recs" id="recs">${recs.map(posterCard).join("")}</div>`:""}
