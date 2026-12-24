@@ -579,9 +579,9 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=164"></script>
-<script src="i18n-en.js?v=164"></script>
-<script src="tmdb-eps.js?v=164"></script>
+<script src="he-names.js?v=165"></script>
+<script src="i18n-en.js?v=165"></script>
+<script src="tmdb-eps.js?v=165"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -609,7 +609,7 @@ let db = load();
 setTimeout(()=>{ try{ snapStatuses(); }catch(_){} },0);
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 164;
+const APP_VERSION = 165;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -3464,7 +3464,6 @@ async function fillWatchOrder(id){
   const nextN = nextId && wo.nodes[nextId];
   const done = wo.chain.filter(x=>db.items[x]&&db.items[x].status==="done").length;
   b.innerHTML = `<h3>סדר צפייה</h3>
-    ${nextN?`<button class="wo-nextcard" data-woid="${nextId}"><span>הבא בתור אחרי זה:</span><b class="name">${tn({id:nextId,title:nextN.title})}</b><small>${esc([FORMAT[nextN.format]||nextN.format, woDate(nextN), nextN.status==="NOT_YET_RELEASED"?"עוד לא יצא":null].filter(Boolean).join(" · "))}</small></button>`:""}
     <p class="note">${wo.chain.length} חלקים בסדרה · ראית ${done}</p>
     <div class="wo-list">${wo.chain.map((x,i)=>woRow(wo.nodes[x], i+1, id, x===nextId)).join("")}</div>`;
   b.querySelectorAll("[data-woid]").forEach(el=>{ el.onpointerdown=()=>prefetchFull(+el.dataset.woid); el.onclick=()=>{ const n=wo.nodes[el.dataset.woid]; if(+el.dataset.woid===id) return; if(n) cacheMedia[n.id]=Object.assign({},cacheMedia[n.id]||{},n); go({tab:current.tab, detail:+el.dataset.woid}); }; });
