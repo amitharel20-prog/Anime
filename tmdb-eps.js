@@ -45,6 +45,15 @@ function seasonNumHint(titles){
   return null;
 }
 const dayNum=(y,m,d)=>Date.UTC(y,(m||1)-1,d||1)/864e5;
+function fitSlice(eps,base,cnt){
+  const sd=base&&base.startDate&&base.startDate.year?dayNum(base.startDate.year,base.startDate.month,base.startDate.day):null;
+  if(!sd||!cnt||!eps||!eps.length) return null;
+  let bi=-1,bd=1e9;
+  eps.forEach((x,i)=>{ if(!x.air) return; const p=x.air.split("-").map(Number); const d=Math.abs(dayNum(p[0],p[1],p[2])-sd); if(d<bd){ bd=d; bi=i; } });
+  if(bi<0||bd>10) return null;
+  const len=Math.min(cnt,eps.length-bi);
+  return bad(len,cnt)?null:{offset:bi,len};
+}
 async function resolve(id,base,e){
   const data=readData(); const old=data.map[id];
   if(old&&!old.none) return old;
@@ -80,6 +89,8 @@ async function resolve(id,base,e){
   if(!pick) pick=seasons.find(s=>s.season_number===1)||seasons[0]||null;
   if(!pick){ data.map[id]={none:Date.now()}; writeData(data); return null; }
   const rec={tv,season:pick.season_number,name:det.name||best.x.name,count:pick.episode_count};
+  const cntA=(base&&base.episodes)||(e&&e.episodes)||0;
+  if(cntA&&bad(pick.episode_count,cntA)){ try{ const c0=await loadSeason(rec); const f=fitSlice(c0.eps,base,cntA); if(f){ rec.offset=f.offset; rec.count=f.len; } else rec.tried=1; }catch(x){} }
   data.map[id]=rec; writeData(data); return rec;
 }
 async function loadSeason(rec,refresh){
@@ -141,11 +152,13 @@ function keyBox(msg){
 function draw(id,rec,c){
   last[id]=Object.assign(last[id]||{},{rec,c});
   const body=document.getElementById("tmBody"); if(!body) return;
-  const he=!!heOn[id]&&c.he, cnt=shown[id]||PAGE, eps=c.eps||[];
+  const he=!!heOn[id]&&c.he, cnt=shown[id]||PAGE, off=rec.offset||0;
+  // עונה של TMDB שמכילה כמה חלקים של AniList (למשל 26 פרקים מול 13): מציגים רק את החלק הנכון ומספרים מ-1
+  const eps=(c.eps||[]).slice(off,rec.offset!=null?off+rec.count:undefined).map((x,i)=>Object.assign({},x,{n:i+1,on:x.n}));
   const mine=(typeof db!=="undefined"&&db.items&&db.items[id])?db.items[id]:null;
   let fl=null; try{ if(typeof fillerOf==="function"&&last[id]&&last[id].e) fl=fillerOf(last[id].e); }catch(x){}
   const list=eps.slice(0,cnt).map(x=>{
-    const h=he&&c.he[x.n]||{};
+    const h=he&&c.he[x.on]||{};
     const name=h.name||x.name, ov=h.ov||x.ov;
     const img=okImg(x.still)?`<img loading="lazy" alt="" src="${IMG}${x.still}">`:"";
     const ftag=fl?(fl.f.has(x.n)?' <span class="fill">פילר</span>':(fl.m.has(x.n)?' <span class="fill mix">חצי פילר</span>':'')):'';
@@ -183,7 +196,13 @@ async function fill(id,e,base,refresh){
     const c=await loadSeason(rec,refresh);
     if(heOn[id]&&!c.he){ try{ await loadHe(rec); }catch(x){} }
     if(host){
-      const cnt=+(hostEl().dataset.cnt)||0, n=(c.eps||[]).length;
+      const cnt=+(hostEl().dataset.cnt)||0;
+      let n=rec.offset!=null?rec.count:(c.eps||[]).length;
+      if(rec.offset==null&&bad(n,cnt)){
+        const f=fitSlice(c.eps,base,cnt), d2=readData();
+        if(f){ rec.offset=f.offset; rec.count=f.len; n=f.len; } else rec.tried=1;
+        d2.map[id]=rec; writeData(d2);
+      }
       if(bad(n,cnt)){
         unwait(); note.innerHTML=`<p class="tnote">${T(`ב־TMDB יש ${n} פרקים לעונה הזו, ובאפליקציה ${cnt}, אז נשארת הרשימה הרגילה.`,`TMDB has ${n} episodes for this season but the app has ${cnt}, so the regular list is shown.`)}</p><div class="tact"><button class="linkbtn" id="tmFix">${T("זו לא הסדרה/העונה הנכונה?","Wrong show/season?")}</button></div>`;
         const f=document.getElementById("tmFix"); if(f) f.onclick=()=>fixer(id,e,base); return;
@@ -244,7 +263,10 @@ async function fixer(id,e,base){
           const det=await tm("/tv/"+b.dataset.tv,{language:"en-US"});
           const ss=(det.seasons||[]).filter(s=>s.season_number>0&&s.episode_count>0);
           res.innerHTML=ss.map(s=>`<button class="btn" data-sn="${s.season_number}">${T("עונה","Season")} ${s.season_number} · ${s.episode_count} ${T("פרקים","eps")}${s.air_date?` · ${E(s.air_date.slice(0,4))}`:""}</button>`).join("");
-          res.querySelectorAll("[data-sn]").forEach(sb=>sb.onclick=()=>{ const d=readData(); const ss0=ss.find(z=>z.season_number===+sb.dataset.sn); d.map[id]={tv:+b.dataset.tv,season:+sb.dataset.sn,name:det.name,count:ss0?ss0.episode_count:undefined}; writeData(d); shown[id]=PAGE; heOn[id]=false; fill(id,e,base); });
+          res.querySelectorAll("[data-sn]").forEach(sb=>sb.onclick=async()=>{ const d=readData(); const ss0=ss.find(z=>z.season_number===+sb.dataset.sn); const nr={tv:+b.dataset.tv,season:+sb.dataset.sn,name:det.name,count:ss0?ss0.episode_count:undefined};
+          const cA=(base&&base.episodes)||(e&&e.episodes)||0;
+          if(cA&&bad(nr.count,cA)){ try{ const c0=await loadSeason(nr); const f=fitSlice(c0.eps,base,cA); if(f){ nr.offset=f.offset; nr.count=f.len; } }catch(x){} }
+          d.map[id]=nr; writeData(d); shown[id]=PAGE; heOn[id]=false; fill(id,e,base); });
         }catch(err){ res.innerHTML=`<p class="tnote">${T("שגיאה, נסה שוב","Error, try again")}</p>`; }
       });
     }catch(err){ res.innerHTML=`<p class="tnote">${T("שגיאה, נסה שוב","Error, try again")}</p>`; }
@@ -259,7 +281,7 @@ window.tmdbEpsBind=function(id,e,base,mark){
     const data=readData(), rec=data.map[id]&&!data.map[id].none?data.map[id]:null, cnt=+hostNode.dataset.cnt||0;
     const noneNow=data.map[id]&&data.map[id].none&&Date.now()-data.map[id].none<14*864e5;
     if(noneNow){ note.innerHTML=`<p class="tnote">${T("לא מצאתי את הסדרה הזו ב־TMDB, אז נשארת הרשימה הרגילה.","Couldn't find this show on TMDB, so the regular list is shown.")}</p><div class="tact"><button class="linkbtn" id="tmFix">${T("בחירה ידנית","Choose manually")}</button></div>`; const f=document.getElementById("tmFix"); if(f) f.onclick=()=>fixer(id,e,base); return; }
-    if(rec&&rec.count!=null&&bad(rec.count,cnt)){ note.innerHTML=`<p class="tnote">${T(`ב־TMDB יש ${rec.count} פרקים לעונה הזו, ובאפליקציה ${cnt}, אז נשארת הרשימה הרגילה.`,`TMDB has ${rec.count} episodes for this season but the app has ${cnt}, so the regular list is shown.`)}</p><div class="tact"><button class="linkbtn" id="tmFix">${T("זו לא הסדרה/העונה הנכונה?","Wrong show/season?")}</button></div>`; const f=document.getElementById("tmFix"); if(f) f.onclick=()=>fixer(id,e,base); return; }
+    if(rec&&rec.count!=null&&bad(rec.count,cnt)&&(rec.tried||rec.offset!=null)){ note.innerHTML=`<p class="tnote">${T(`ב־TMDB יש ${rec.count} פרקים לעונה הזו, ובאפליקציה ${cnt}, אז נשארת הרשימה הרגילה.`,`TMDB has ${rec.count} episodes for this season but the app has ${cnt}, so the regular list is shown.`)}</p><div class="tact"><button class="linkbtn" id="tmFix">${T("זו לא הסדרה/העונה הנכונה?","Wrong show/season?")}</button></div>`; const f=document.getElementById("tmFix"); if(f) f.onclick=()=>fixer(id,e,base); return; }
     const cached=rec&&data.cache[rec.tv+"_"+rec.season];
     if(cached&&cached.eps&&Date.now()-cached.t<TTL){ draw(id,rec,(L&&L.c&&L.rec&&L.rec.tv===rec.tv&&L.rec.season===rec.season)?L.c:cached); bindBody(id,e,base,rec); return; }
     body.classList.add("tmwait"); note.innerHTML=`<p class="tnote">${T("טוען פרקים…","Loading episodes…")}</p>`;

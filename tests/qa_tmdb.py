@@ -28,7 +28,7 @@ with sync_playwright() as p:
     pg.route("https://image.tmdb.org/**",lambda r:r.fulfill(status=200,headers={**CH,"content-type":"image/svg+xml"},body="<svg xmlns='http://www.w3.org/2000/svg' width='16' height='9'><rect width='16' height='9' fill='teal'/></svg>"))
     for pat in ["**/version.json*","https://query.wikidata.org/**","https://api.jikan.moe/**","https://fonts.**"]: pg.route(pat,lambda r:r.fulfill(status=404,body=""))
     pg.route("https://api.mymemory.translated.net/**",lambda r:r.fulfill(status=200,headers={**CH,"content-type":"application/json"},body=json.dumps({"responseData":{"translatedText":"תקציר מתורגם"}})))
-    FR[100]=media(100,episodes=25)
+    FR[100]=media(100,episodes=25); FR[101]=media(101,startDate={'year':2021,'month':1,'day':1}); FR[102]=media(102,episodes=12,startDate={'year':2020,'month':4,'day':13})
     pg.goto(INDEX_URL); pg.evaluate("s=>localStorage.setItem('animeTracker.v1',s)",json.dumps(seed))
     pg.evaluate(f"()=>localStorage.setItem('animeTracker.v1.prefs',JSON.stringify({{ui2:1,pinReset1:1,lang:'{lang}',theme:'{scheme}'}}))"); pg.reload(); pg.wait_for_timeout(1200)
     pg.evaluate("go({tab:'list',detail:100})"); pg.wait_for_timeout(1800)
@@ -73,13 +73,19 @@ with sync_playwright() as p:
     sync=pg.evaluate("""()=>{ const d=JSON.parse(localStorage.getItem('animeTracker.eps.v1')); const out={};
       d.map[100]={tv:777,season:1,count:25,name:'x'}; localStorage.setItem('animeTracker.eps.v1',JSON.stringify(d));
       epsOpen.add(100); detailHTML(100,cacheMedia['100full']); out.cards=document.querySelectorAll('.tep').length; out.wait=!!document.querySelector('.tmwait');
-      d.map[101]={tv:777,season:1,count:25,name:'x'}; localStorage.setItem('animeTracker.eps.v1',JSON.stringify(d));
+      d.map[101]={tv:777,season:1,count:25,name:'x',tried:1}; localStorage.setItem('animeTracker.eps.v1',JSON.stringify(d));
       epsOpen.add(101); detailHTML(101,cacheMedia['101full']||undefined); out.rows=document.querySelectorAll('#tmBody .ep').length; out.note=(document.getElementById('tmNote')||{}).innerText||''; out.wait2=!!document.querySelector('.tmwait'); return out; }""")
     chk(sync["cards"]==25 and not sync["wait"], f"{lang}: cached mapping should draw cards synchronously {sync}")
     chk(sync["rows"]==12 and "TMDB" in sync["note"] and not sync["wait2"], f"{lang}: known mismatch should show regular list at once {sync}")
     pg.evaluate("go({tab:'list',detail:101})"); pg.wait_for_timeout(1500)
     pg.evaluate("epsOpen.add(101); detailHTML(101,cacheMedia['101full'])"); pg.wait_for_timeout(1800)
     chk(pg.locator("#tmBody .ep").count()==12 and pg.locator(".tep").count()==0 and "TMDB" in pg.inner_text("#tmNote"), f"{lang}: mismatch keeps regular list with a note")
+    # עונה של TMDB עם כמה חלקים (25 פרקים) מול חלק אחד ב-AniList (12 פרקים שמתחילים ב-13.4): מציג רק את החלק הנכון, ממוספר מ-1
+    pg.evaluate("go({tab:'list',detail:102})"); pg.wait_for_timeout(1200)
+    pg.evaluate("epsOpen.add(102); detailHTML(102,cacheMedia['102full'])"); pg.wait_for_timeout(2500)
+    chk(pg.locator(".tep").count()==12 and pg.locator(".tep .ttl").first.inner_text().startswith("1. Ep 13"), f"{lang}: cour slice shows episodes 13-24 numbered from 1: {pg.locator('.tep').count()}")
+    pg.locator("[data-mk='2']").click(); pg.wait_for_timeout(500)
+    chk(pg.evaluate("!!((db.items[102].eps||{})[2]||{}).w") and not pg.evaluate("!!((db.items[102].eps||{})[14]||{}).w"), f"{lang}: slice marks local number")
     pg.evaluate("epsOpen.add(9999); go({tab:'search',detail:9999})"); pg.wait_for_timeout(1800)
     chk(pg.locator(".tmk").count()==0, f"{lang}: unlisted anime must have no watched buttons")
     chk(pg.evaluate("!db.items[9999]"), f"{lang}: unlisted anime must not be added")
