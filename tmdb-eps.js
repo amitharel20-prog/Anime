@@ -5,7 +5,7 @@
 "use strict";
 const LS_KEY="animeTracker.tmdbKey", LS_DATA="animeTracker.eps.v1";
 const API="https://api.themoviedb.org/3", IMG="https://image.tmdb.org/t/p/w300";
-const PAGE=20, TTL=7*24*3600e3;
+const PAGE=30, TTL=7*24*3600e3;
 const isEn=()=>typeof uiEn==="function"&&uiEn();
 const T=(he,en)=>isEn()?en:he;
 const E=s=>typeof esc==="function"?esc(s):String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -14,6 +14,8 @@ const shown={};                       // כמה פרקים מוצגים לכל �
 const heOn={};                        // לכל אנימה: האם התקצירים מוצגים בעברית
 const last={};                        // המצב האחרון שצויר, כדי לצייר מיד אחרי רענון המסך בלי קפיצה
 
+window.tmdbHostOn=function(base,e){ const f=(base&&base.format)||(e&&e.format)||''; return f!=='MOVIE'&&!!getKey(); };
+const hostEl=()=>document.querySelector('#tmx[data-host]');
 function getKey(){ try{ return (localStorage.getItem(LS_KEY)||"").trim(); }catch(e){ return ""; } }
 function setKey(k){ try{ if(k) localStorage.setItem(LS_KEY,k); else localStorage.removeItem(LS_KEY); }catch(e){} }
 function readData(){ try{ const d=JSON.parse(localStorage.getItem(LS_DATA)||"{}"); return {map:d.map||{},cache:d.cache||{}}; }catch(e){ return {map:{},cache:{}}; } }
@@ -122,7 +124,7 @@ function css(){
 
 window.tmdbEpsHTML=function(id,e,base){
   const fmt=(base&&base.format)||(e&&e.format)||"";
-  if(fmt==="MOVIE") return "";
+  if(fmt==="MOVIE"||getKey()) return "";   // עם מפתח: הכרטיסים מחליפים את רשימת הפרקים הרגילה
   const o=open.has(id);
   return `<div class="tmx" id="tmx" data-id="${id}"><button class="tmhd" id="tmHd" aria-expanded="${o}"><span style="display:flex;flex-direction:column;gap:2px"><b>${T("פרקים: תמונות ותקצירים","Episodes: images & synopses")}</b><span>${T("מ־TMDB. לחץ כדי לפתוח","From TMDB. Tap to open")}</span></span><span aria-hidden="true">${o?"▲":"▼"}</span></button><div id="tmBody"></div></div>`;
 };
@@ -137,14 +139,16 @@ function draw(id,rec,c){
   const body=document.getElementById("tmBody"); if(!body) return;
   const he=!!heOn[id]&&c.he, cnt=shown[id]||PAGE, eps=c.eps||[];
   const mine=(typeof db!=="undefined"&&db.items&&db.items[id])?db.items[id]:null;
+  let fl=null; try{ if(typeof fillerOf==="function"&&last[id]&&last[id].e) fl=fillerOf(last[id].e); }catch(x){}
   const list=eps.slice(0,cnt).map(x=>{
     const h=he&&c.he[x.n]||{};
     const name=h.name||x.name, ov=h.ov||x.ov;
     const img=okImg(x.still)?`<img loading="lazy" alt="" src="${IMG}${x.still}">`:"";
+    const ftag=fl?(fl.f.has(x.n)?' <span class="fill">פילר</span>':(fl.m.has(x.n)?' <span class="fill mix">חצי פילר</span>':'')):'';
     const w=!!(mine&&mine.eps&&mine.eps[x.n]&&mine.eps[x.n].w);
     const mk=last[id]&&last[id].mark?`<button class="tmk${w?" on":""}" data-mk="${x.n}" aria-pressed="${w}" aria-label="${T("סמן כנצפה","Mark as watched")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>`:"";
     return `<div class="tep" data-n="${x.n}"><div class="trow"><div class="tth">${img}</div>
-      <div class="tinf"><div class="ttl" dir="auto">${x.n}. ${E(name||("Episode "+x.n))}</div>
+      <div class="tinf"><div class="ttl" dir="auto">${x.n}. ${E(name||("Episode "+x.n))}${ftag}</div>
       ${x.air?`<div class="tmt">${E(fmtDate(x.air))}</div>`:""}</div>${mk}</div>
       ${ov?`<div class="tact"><button class="linkbtn" data-ov="${x.n}">${T("הצג תקציר","Show synopsis")}</button></div><p class="tov" data-ovt="${x.n}" hidden dir="${he?"rtl":"ltr"}" style="text-align:${he?"right":"left"}">${E(ov)}</p>`:""}
       </div>`;
@@ -153,22 +157,40 @@ function draw(id,rec,c){
   const tools=`<div class="tact"><button class="linkbtn" id="tmTr">${heOn[id]?T("הצג באנגלית","Show in English"):T("תרגם לעברית","Translate to Hebrew")}</button><button class="linkbtn" id="tmFix">${T("זו לא הסדרה/העונה הנכונה?","Wrong show/season?")}</button></div>`;
   body.innerHTML=`<div class="tmbody">${tools}${list||`<p class="tnote">${T("לא נמצאו פרקים לעונה הזו.","No episodes found for this season.")}</p>`}${more}<p class="tnote">${E(rec.name||"")} · ${T("עונה","Season")} ${rec.season}</p></div>`;
 }
+function afterKey(id,base){
+  // אחרי שמירת מפתח: מציירים מחדש את מסך האנימה, והכרטיסים מחליפים את רשימת הפרקים הרגילה
+  try{ if(typeof epsOpen!=="undefined") epsOpen.add(id); if(typeof detailHTML==="function") detailHTML(id,(typeof cacheMedia!=="undefined"&&cacheMedia[id+"full"])||base); }catch(x){}
+}
+function saveKeyHandler(id,e,base){
+  const sv=document.getElementById("tmSave"); if(!sv) return;
+  sv.onclick=()=>{ const v=(document.getElementById("tmKey").value||"").trim(); if(v.length<20){ if(typeof toast==="function") toast(T("המפתח נראה קצר מדי","The key looks too short")); return; } setKey(v); afterKey(id,base); };
+}
 async function fill(id,e,base,refresh){
-  const body=document.getElementById("tmBody"); if(!body||!open.has(id)) return;
-  if(!getKey()){ body.innerHTML=keyBox(); const sv=document.getElementById("tmSave"); if(sv) sv.onclick=()=>{ const v=(document.getElementById("tmKey").value||"").trim(); if(v.length<20){ if(typeof toast==="function") toast(T("המפתח נראה קצר מדי","The key looks too short")); return; } setKey(v); fill(id,e,base); }; return; }
-  body.innerHTML=`<p class="tnote">${T("טוען פרקים…","Loading episodes…")}</p>`;
+  const host=!!hostEl();
+  const body=document.getElementById("tmBody"); if(!body||!open.has(id)&&!host) return;
+  const note=host?document.getElementById("tmNote"):body;       // במצב מחליף: הודעות למעלה, והרשימה הרגילה נשארת עד שהכרטיסים מוכנים
+  if(!getKey()){ note.innerHTML=keyBox(); saveKeyHandler(id,e,base); return; }
+  note.innerHTML=`<p class="tnote">${T("טוען פרקים…","Loading episodes…")}</p>`;
   try{
     const rec=await resolve(id,base,e);
-    if(!document.getElementById("tmBody")||!open.has(id)) return;
-    if(!rec){ body.innerHTML=`<p class="tnote">${T("לא מצאתי את הסדרה הזו ב־TMDB.","Couldn't find this show on TMDB.")}</p>`; return; }
+    if(!document.getElementById("tmBody")) return;
+    if(!rec){ note.innerHTML=`<p class="tnote">${T("לא מצאתי את הסדרה הזו ב־TMDB, אז נשארת הרשימה הרגילה.","Couldn't find this show on TMDB, so the regular list is shown.")}</p><div class="tact"><button class="linkbtn" id="tmFix">${T("בחירה ידנית","Choose manually")}</button></div>`; const f=document.getElementById("tmFix"); if(f) f.onclick=()=>fixer(id,e,base); return; }
     const c=await loadSeason(rec,refresh);
     if(heOn[id]&&!c.he){ try{ await loadHe(rec); }catch(x){} }
+    if(host){
+      const cnt=+(hostEl().dataset.cnt)||0, n=(c.eps||[]).length;
+      if(cnt&&Math.abs(n-cnt)>Math.max(2,Math.round(cnt*0.05))){
+        note.innerHTML=`<p class="tnote">${T(`ב־TMDB יש ${n} פרקים לעונה הזו, ובאפליקציה ${cnt}, אז נשארת הרשימה הרגילה.`,`TMDB has ${n} episodes for this season but the app has ${cnt}, so the regular list is shown.`)}</p><div class="tact"><button class="linkbtn" id="tmFix">${T("זו לא הסדרה/העונה הנכונה?","Wrong show/season?")}</button></div>`;
+        const f=document.getElementById("tmFix"); if(f) f.onclick=()=>fixer(id,e,base); return;
+      }
+      note.innerHTML="";
+    }
     draw(id,rec,readData().cache[rec.tv+"_"+rec.season]||c);
     bindBody(id,e,base,rec);
   }catch(err){
     if(!document.getElementById("tmBody")) return;
-    if(err&&err.message==="badkey"){ body.innerHTML=keyBox(T("המפתח לא התקבל ב־TMDB. בדוק שהעתקת אותו נכון ונסה שוב.","TMDB didn't accept the key. Check it and try again.")); const sv=document.getElementById("tmSave"); if(sv) sv.onclick=()=>{ const v=(document.getElementById("tmKey").value||"").trim(); setKey(v); fill(id,e,base); }; return; }
-    body.innerHTML=`<p class="tnote">${T("לא הצלחתי לטעון עכשיו. נסה שוב עוד רגע.","Couldn't load right now. Try again in a moment.")}</p><div class="tact"><button class="linkbtn" id="tmRetry">${T("נסה שוב","Retry")}</button></div>`;
+    if(err&&err.message==="badkey"){ note.innerHTML=keyBox(T("המפתח לא התקבל ב־TMDB. בדוק שהעתקת אותו נכון ונסה שוב.","TMDB didn't accept the key. Check it and try again.")); setKey(""); saveKeyHandler(id,e,base); return; }
+    note.innerHTML=`<p class="tnote">${T("לא הצלחתי לטעון עכשיו"+(host?", אז נשארת הרשימה הרגילה":"")+". נסה שוב עוד רגע.","Couldn't load right now"+(host?", so the regular list is shown":"")+". Try again in a moment.")}</p><div class="tact"><button class="linkbtn" id="tmRetry">${T("נסה שוב","Retry")}</button></div>`;
     const rt=document.getElementById("tmRetry"); if(rt) rt.onclick=()=>fill(id,e,base,true);
   }
 }
@@ -201,7 +223,7 @@ function bindBody(id,e,base,rec){
   if(mk) body.querySelectorAll("[data-mk]").forEach(b=>b.onclick=()=>{ const n=+b.dataset.mk, on=!b.classList.contains("on"); mk(n,on); });
 }
 async function fixer(id,e,base){
-  const body=document.getElementById("tmBody"); if(!body) return;
+  const body=hostEl()?document.getElementById("tmNote"):document.getElementById("tmBody"); if(!body) return;
   const q0=baseName((base&&base.title&&(base.title.english||base.title.romaji))||(e&&e.title)||"");
   body.innerHTML=`<div class="card" style="margin:10px 0 0"><p style="margin:0 0 8px">${T("חפש את הסדרה ב־TMDB ובחר את הנכונה, ואחר כך את העונה.","Search TMDB, pick the right show, then the season.")}</p>
     <input class="tk" id="tmQ" value="${E(q0)}" style="direction:auto"><div class="tact" style="margin-top:8px"><button class="btn primary" id="tmGo">${T("חפש","Search")}</button><button class="linkbtn" id="tmBack">${T("חזרה","Back")}</button></div><div id="tmRes" class="tmbody"></div></div>`;
@@ -224,13 +246,15 @@ async function fixer(id,e,base){
 }
 window.tmdbEpsBind=function(id,e,base,mark){
   css();
-  last[id]=Object.assign(last[id]||{},{mark:mark||null});
+  last[id]=Object.assign(last[id]||{},{mark:mark||null,e:e});
+  if(hostEl()){                                    // מצב מחליף: הכרטיסים במקום רשימת הפרקים
+    const L=last[id];
+    if(L&&L.rec&&L.c&&getKey()){ draw(id,L.rec,L.c); bindBody(id,e,base,L.rec); }
+    else fill(id,e,base);
+    return;
+  }
   const hd=document.getElementById("tmHd"); if(!hd) return;
   hd.onclick=()=>{ if(open.has(id)) open.delete(id); else open.add(id); const arrow=hd.lastElementChild; hd.setAttribute("aria-expanded",open.has(id)); if(arrow) arrow.textContent=open.has(id)?"▲":"▼"; const b=document.getElementById("tmBody"); if(!open.has(id)){ if(b) b.innerHTML=""; } else fill(id,e,base); };
-  if(open.has(id)){
-    const L=last[id];
-    if(L&&L.rec&&L.c&&getKey()){ draw(id,L.rec,L.c); bindBody(id,e,base,L.rec); }   // ציור מיידי מהמצב האחרון (למשל אחרי סימון פרק)
-    else fill(id,e,base);
-  }
+  if(open.has(id)) fill(id,e,base);
 };
 })();
