@@ -12,7 +12,7 @@ const E=s=>typeof esc==="function"?esc(s):String(s).replace(/[&<>"]/g,c=>({"&":"
 const open=new Set();                 // אנימות שהאזור שלהן פתוח (עד שיוצאים מהאפליקציה)
 const shown={};                       // כמה פרקים מוצגים לכל אנימה
 const heOn={};                        // לכל אנימה: האם התקצירים מוצגים בעברית
-const inflight={};
+const last={};                        // המצב האחרון שצויר, כדי לצייר מיד אחרי רענון המסך בלי קפיצה
 
 function getKey(){ try{ return (localStorage.getItem(LS_KEY)||"").trim(); }catch(e){ return ""; } }
 function setKey(k){ try{ if(k) localStorage.setItem(LS_KEY,k); else localStorage.removeItem(LS_KEY); }catch(e){} }
@@ -102,16 +102,18 @@ function css(){
 .tmx .tmhd{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;margin-top:14px;padding:14px 16px;border-radius:14px;background:var(--surface);border:1px solid var(--line);cursor:pointer}
 .tmx .tmhd b{font-size:16px}.tmx .tmhd span{color:var(--muted);font-size:13px}
 .tmx .tmbody{margin-top:10px;display:flex;flex-direction:column;gap:10px}
-.tmx .tep{display:flex;gap:12px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px}
-.tmx .tth{position:relative;flex:none;width:118px;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:var(--line)}
+.tmx .tep{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:6px}
+.tmx .trow{display:flex;gap:12px;align-items:center}
+.tmx .tth{flex:none;width:118px;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:var(--line)}
 .tmx .tth img{width:100%;height:100%;object-fit:cover;display:block}
-.tmx .tth i{position:absolute;inset-inline-start:5px;top:5px;font-style:normal;font-size:11px;font-weight:800;background:#ffd84a;color:#222;border-radius:7px;padding:2px 6px}
 .tmx .tinf{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
 .tmx .ttl{font-weight:800;line-height:1.25;overflow-wrap:anywhere}
-.tmx .tmt{color:var(--muted);font-size:13px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.tmx .tmt b{color:var(--accent)}
-.tmx .tov{margin:8px 0 0;line-height:1.5;font-size:14px;white-space:pre-line}
-.tmx .tact{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:4px}
+.tmx .tmt{color:var(--muted);font-size:13px}
+.tmx .tov{margin:2px 0 0;line-height:1.5;font-size:14px;white-space:pre-line}
+.tmx .tact{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.tmx .tmk{flex:none;width:44px;height:44px;border-radius:50%;border:2px solid var(--muted);background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer;padding:0}
+.tmx .tmk svg{width:24px;height:24px}
+.tmx .tmk.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .tmx .tnote{color:var(--muted);font-size:13px;margin:6px 2px}
 .tmx input.tk{width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--fg);direction:ltr}
 `;
@@ -131,18 +133,21 @@ function keyBox(msg){
   <div class="tact" style="margin-top:8px"><button class="btn primary" id="tmSave">${T("שמור","Save")}</button></div></div>`;
 }
 function draw(id,rec,c){
+  last[id]=Object.assign(last[id]||{},{rec,c});
   const body=document.getElementById("tmBody"); if(!body) return;
   const he=!!heOn[id]&&c.he, cnt=shown[id]||PAGE, eps=c.eps||[];
+  const mine=(typeof db!=="undefined"&&db.items&&db.items[id])?db.items[id]:null;
   const list=eps.slice(0,cnt).map(x=>{
     const h=he&&c.he[x.n]||{};
     const name=h.name||x.name, ov=h.ov||x.ov;
     const img=okImg(x.still)?`<img loading="lazy" alt="" src="${IMG}${x.still}">`:"";
-    const hasOv=!!ov;
-    return `<div class="tep" data-n="${x.n}"><div class="tth">${img}<i>S${rec.season}.E${x.n}</i></div>
-      <div class="tinf"><div class="ttl" dir="auto">${E(name||("Episode "+x.n))}</div>
-      <div class="tmt">${x.air?`<span>${E(fmtDate(x.air))}</span>`:""}${x.v?`<span>TMDB <b>${x.v.toFixed(1)}</b></span>`:""}</div>
-      ${hasOv?`<div class="tact"><button class="linkbtn" data-ov="${x.n}">${T("הצג תקציר","Show synopsis")}</button></div><p class="tov" data-ovt="${x.n}" hidden dir="${he?"rtl":"ltr"}" style="text-align:${he?"right":"left"}">${E(ov)}</p>`:`<div class="tmt">${T("אין תקציר","No synopsis")}</div>`}
-      </div></div>`;
+    const w=!!(mine&&mine.eps&&mine.eps[x.n]&&mine.eps[x.n].w);
+    const mk=last[id]&&last[id].mark?`<button class="tmk${w?" on":""}" data-mk="${x.n}" aria-pressed="${w}" aria-label="${T("סמן כנצפה","Mark as watched")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>`:"";
+    return `<div class="tep" data-n="${x.n}"><div class="trow"><div class="tth">${img}</div>
+      <div class="tinf"><div class="ttl" dir="auto">${x.n}. ${E(name||("Episode "+x.n))}</div>
+      ${x.air?`<div class="tmt">${E(fmtDate(x.air))}</div>`:""}</div>${mk}</div>
+      ${ov?`<div class="tact"><button class="linkbtn" data-ov="${x.n}">${T("הצג תקציר","Show synopsis")}</button></div><p class="tov" data-ovt="${x.n}" hidden dir="${he?"rtl":"ltr"}" style="text-align:${he?"right":"left"}">${E(ov)}</p>`:""}
+      </div>`;
   }).join("");
   const more=eps.length>cnt?`<button class="btn" id="tmMore">${T("הצג עוד פרקים","Show more episodes")} (${eps.length-cnt})</button>`:"";
   const tools=`<div class="tact"><button class="linkbtn" id="tmTr">${heOn[id]?T("הצג באנגלית","Show in English"):T("תרגם לעברית","Translate to Hebrew")}</button><button class="linkbtn" id="tmFix">${T("זו לא הסדרה/העונה הנכונה?","Wrong show/season?")}</button></div>`;
@@ -192,6 +197,8 @@ function bindBody(id,e,base,rec){
     }catch(err){ tr.disabled=false; tr.textContent=T("תרגם לעברית","Translate to Hebrew"); if(typeof toast==="function") toast(T("התרגום לא זמין עכשיו","Translation isn't available right now")); }
   };
   const fx=document.getElementById("tmFix"); if(fx) fx.onclick=()=>fixer(id,e,base);
+  const mk=last[id]&&last[id].mark;
+  if(mk) body.querySelectorAll("[data-mk]").forEach(b=>b.onclick=()=>{ const n=+b.dataset.mk, on=!b.classList.contains("on"); mk(n,on); });
 }
 async function fixer(id,e,base){
   const body=document.getElementById("tmBody"); if(!body) return;
@@ -215,10 +222,15 @@ async function fixer(id,e,base){
     }catch(err){ res.innerHTML=`<p class="tnote">${T("שגיאה, נסה שוב","Error, try again")}</p>`; }
   };
 }
-window.tmdbEpsBind=function(id,e,base){
+window.tmdbEpsBind=function(id,e,base,mark){
   css();
+  last[id]=Object.assign(last[id]||{},{mark:mark||null});
   const hd=document.getElementById("tmHd"); if(!hd) return;
   hd.onclick=()=>{ if(open.has(id)) open.delete(id); else open.add(id); const arrow=hd.lastElementChild; hd.setAttribute("aria-expanded",open.has(id)); if(arrow) arrow.textContent=open.has(id)?"▲":"▼"; const b=document.getElementById("tmBody"); if(!open.has(id)){ if(b) b.innerHTML=""; } else fill(id,e,base); };
-  if(open.has(id)) fill(id,e,base);
+  if(open.has(id)){
+    const L=last[id];
+    if(L&&L.rec&&L.c&&getKey()){ draw(id,L.rec,L.c); bindBody(id,e,base,L.rec); }   // ציור מיידי מהמצב האחרון (למשל אחרי סימון פרק)
+    else fill(id,e,base);
+  }
 };
 })();

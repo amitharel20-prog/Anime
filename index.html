@@ -579,9 +579,9 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=158"></script>
-<script src="i18n-en.js?v=158"></script>
-<script src="tmdb-eps.js?v=158"></script>
+<script src="he-names.js?v=159"></script>
+<script src="i18n-en.js?v=159"></script>
+<script src="tmdb-eps.js?v=159"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -609,7 +609,7 @@ let db = load();
 setTimeout(()=>{ try{ snapStatuses(); }catch(_){} },0);
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 158;
+const APP_VERSION = 159;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -2960,7 +2960,6 @@ function detailHTML(id, m){
     view.addEventListener("click",view._guard,true); view.addEventListener("pointerdown",view._guard,true);
   }
   fillWatchOrder(id);
-  if(typeof tmdbEpsBind==="function") tmdbEpsBind(id,e,base);
   if(chars.length && base && base.idMal) fillCharImages(id, base.idMal);
   const dS=$("#dStar"); if(dS) dS.onclick=()=>{ const it=db.items[id]; if(!it) return; it.star=!it.star; touch(it); toast(it.star?"סומן בכוכב עדיפות":"הכוכב הוסר"); detailHTML(id,m); };
   $("#dLock").onclick=()=>{
@@ -2986,9 +2985,10 @@ function detailHTML(id, m){
   $("#scPlus").onclick=()=>setScore((db.items[id]&&db.items[id].score||+rng.value)+0.1);
   const scc=$("#scClear"); if(scc) scc.onclick=()=>{ const it=db.items[id]; if(it){ it.score=null; touch(it); } detailHTML(id,m); };
   }
-  view.querySelectorAll("[data-ep]").forEach(c=>c.onchange=()=>{
-    const it=getOrCreate(id,base); const n=+c.dataset.ep;
-    if(c.checked){
+  // סימון פרק כנצפה/לא נצפה (משמש גם את תיבות הסימון וגם את אזור הפרקים של TMDB)
+  const epChange=(n,checked)=>{
+    const it=getOrCreate(id,base);
+    if(checked){
       // מסמן גם את כל הפרקים שבין הפרק האחרון שסומן לבין הפרק הזה
       // מחפש את הפרק המסומן האחרון שלפני הפרק הזה, וממלא את כל מה שביניהם
       let last = n-1; while(last>=1 && !(it.eps[last]&&it.eps[last].w)) last--;
@@ -3004,7 +3004,9 @@ function detailHTML(id, m){
     touch(it);
     // מעדכנים את הסיכום (כמה צפית / הבא בתור) בלי לקפוץ במסך
     const y=window.scrollY; detailHTML(id,m); window.scrollTo(0,y);
-  });
+  };
+  view.querySelectorAll("[data-ep]").forEach(c=>c.onchange=()=>epChange(+c.dataset.ep,c.checked));
+  if(typeof tmdbEpsBind==="function") tmdbEpsBind(id,e,base,(mineReal&&!hidden)?epChange:null);
   const all=$("#allW"); if(all) all.onclick=()=>{ const it=getOrCreate(id,base); for(let n=1;n<=showCount;n++) it.eps[n]={...(it.eps[n]||{}),w:true}; if(!it.status||it.status==="plan"||it.status==="watching") it.status = it.episodes&&showCount>=it.episodes?"done":"watching"; touch(it); detailHTML(id,m); };
   const none=$("#noneW"); if(none) none.onclick=()=>{ const it=getOrCreate(id,base); Object.values(it.eps).forEach(x=>x.w=false); touch(it); detailHTML(id,m); };
   const more=$("#more"); if(more) more.onclick=()=>{ $("#desc").classList.toggle("clamp"); more.textContent=$("#desc").classList.contains("clamp")?"הצג עוד":"הצג פחות"; };
