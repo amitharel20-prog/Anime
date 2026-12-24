@@ -579,9 +579,9 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=163"></script>
-<script src="i18n-en.js?v=163"></script>
-<script src="tmdb-eps.js?v=163"></script>
+<script src="he-names.js?v=164"></script>
+<script src="i18n-en.js?v=164"></script>
+<script src="tmdb-eps.js?v=164"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -609,7 +609,7 @@ let db = load();
 setTimeout(()=>{ try{ snapStatuses(); }catch(_){} },0);
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 163;
+const APP_VERSION = 164;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){

@@ -76,10 +76,12 @@ with sync_playwright() as p:
       d.map[101]={tv:777,season:1,count:25,name:'x',tried:1}; localStorage.setItem('animeTracker.eps.v1',JSON.stringify(d));
       epsOpen.add(101); detailHTML(101,cacheMedia['101full']||undefined); out.rows=document.querySelectorAll('#tmBody .ep').length; out.note=(document.getElementById('tmNote')||{}).innerText||''; out.wait2=!!document.querySelector('.tmwait'); return out; }""")
     chk(sync["cards"]==25 and not sync["wait"], f"{lang}: cached mapping should draw cards synchronously {sync}")
-    chk(sync["rows"]==12 and "TMDB" in sync["note"] and not sync["wait2"], f"{lang}: known mismatch should show regular list at once {sync}")
+    # ללא התאמת תאריכים: מציג את החלק הראשון (12 מתוך 25) עם בורר חלקים, ולא חוזר לרשימה הרגילה
     pg.evaluate("go({tab:'list',detail:101})"); pg.wait_for_timeout(1500)
-    pg.evaluate("epsOpen.add(101); detailHTML(101,cacheMedia['101full'])"); pg.wait_for_timeout(1800)
-    chk(pg.locator("#tmBody .ep").count()==12 and pg.locator(".tep").count()==0 and "TMDB" in pg.inner_text("#tmNote"), f"{lang}: mismatch keeps regular list with a note")
+    pg.evaluate("epsOpen.add(101); detailHTML(101,cacheMedia['101full'])"); pg.wait_for_timeout(2500)
+    chk(pg.locator(".tep").count()==12 and pg.locator("[data-part]").count()==3, f"{lang}: unmatched dates show part 1 with part picker: {pg.locator('.tep').count()} {pg.locator('[data-part]').count()}")
+    pg.locator("[data-part='1']").click(); pg.wait_for_timeout(600)
+    chk(pg.locator(".tep").count()==12 and pg.locator(".tep .ttl").first.inner_text().startswith("1. Ep 13") and pg.locator("[data-part]").count()==0, f"{lang}: picking part 2 shows episodes 13-24 numbered from 1")
     # עונה של TMDB עם כמה חלקים (25 פרקים) מול חלק אחד ב-AniList (12 פרקים שמתחילים ב-13.4): מציג רק את החלק הנכון, ממוספר מ-1
     pg.evaluate("go({tab:'list',detail:102})"); pg.wait_for_timeout(1200)
     pg.evaluate("epsOpen.add(102); detailHTML(102,cacheMedia['102full'])"); pg.wait_for_timeout(2500)

@@ -1,9 +1,9 @@
 // שומר את קבצי האפליקציה ואת תמונות הפוסטרים, כדי שהכול ייפתח מהר (גם בלי אינטרנט).
 // מידע מ-AniList (פרקים, ציונים) לא נשמר כאן - הוא תמיד מגיע עדכני.
-const CACHE = "anime-tracker-v163";
+const CACHE = "anime-tracker-v164";
 const IMG_CACHE = "anime-images-v1";   // תמונות לא משתנות, אז נשמרות גם בין גרסאות
 const FONT_CACHE = "anime-fonts-v1";
-const SHELL = ["./", "index.html", "he-names.js?v=163", "i18n-en.js?v=163", "tmdb-eps.js?v=163", "manifest.webmanifest", "icon-192.png", "icon-512.png", "badge-96.png"];
+const SHELL = ["./", "index.html", "he-names.js?v=164", "i18n-en.js?v=164", "tmdb-eps.js?v=164", "manifest.webmanifest", "icon-192.png", "icon-512.png", "badge-96.png"];
 const KEEP = [CACHE, IMG_CACHE, FONT_CACHE];
 const IMG_MAX = 800;
 
