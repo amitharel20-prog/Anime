@@ -579,8 +579,9 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=157"></script>
-<script src="i18n-en.js?v=157"></script>
+<script src="he-names.js?v=158"></script>
+<script src="i18n-en.js?v=158"></script>
+<script src="tmdb-eps.js?v=158"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -608,7 +609,7 @@ let db = load();
 setTimeout(()=>{ try{ snapStatuses(); }catch(_){} },0);
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 157;
+const APP_VERSION = 158;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -2932,6 +2933,7 @@ function detailHTML(id, m){
       return `<div class="ep${ftag?(fl.f.has(n)?" isfill":" ismix"):""}"><label><input type="checkbox" id="w${n}" data-ep="${n}" ${ep.w?"checked":""}>פרק ${n}${ftag}</label>
       <span class="ttl" dir="auto">${esc(cleanEpTitle(epTitles[i]))}${sched[n]?`<small class="epdate ${sched[n]>Date.now()?"future":""}">${sched[n]>Date.now()?"יוצא ב":"שודר ב"}${fmtDay(sched[n])}${sched[n]>Date.now()?` בשעה <bdi dir="ltr">${new Date(sched[n]).toLocaleTimeString(LOC(),{hour:"2-digit",minute:"2-digit"})}</bdi>`:""}</small>`:""}</span></div>`;}).join(""); })()}</div>`
     :(showCount?"":`<p class="desc">מספר הפרקים עוד לא ידוע ב־AniList.</p>`)}
+    ${typeof tmdbEpsHTML==="function"?tmdbEpsHTML(id,e,base):""}
     ${rels.some(r=>r.relationType==="PREQUEL"||r.relationType==="SEQUEL")?`<div id="woBox"><h3>סדר צפייה</h3><p class="note">טוען סדר צפייה…</p></div>`:""}
     ${rels.length?`<h3>עונות וסדרות קשורות</h3><div class="rel">${rels.map(r=>`<button data-rid="${r.node.id}"><img src="${esc(r.node.coverImage&&(r.node.coverImage.large||r.node.coverImage.medium)||"")}" alt="" loading="lazy" decoding="async"><em>${REL[r.relationType]||"קשור"}${r.node.seasonYear?" · "+r.node.seasonYear:""}</em><span>${tn({id:r.node.id,title:r.node.title})}</span></button>`).join("")}</div>`:""}
     ${recs.length?`<h3>אם אהבת את זו, אולי תאהב גם</h3><div class="rails recs" id="recs">${recs.map(posterCard).join("")}</div>`:""}
@@ -2958,6 +2960,7 @@ function detailHTML(id, m){
     view.addEventListener("click",view._guard,true); view.addEventListener("pointerdown",view._guard,true);
   }
   fillWatchOrder(id);
+  if(typeof tmdbEpsBind==="function") tmdbEpsBind(id,e,base);
   if(chars.length && base && base.idMal) fillCharImages(id, base.idMal);
   const dS=$("#dStar"); if(dS) dS.onclick=()=>{ const it=db.items[id]; if(!it) return; it.star=!it.star; touch(it); toast(it.star?"סומן בכוכב עדיפות":"הכוכב הוסר"); detailHTML(id,m); };
   $("#dLock").onclick=()=>{
@@ -3504,7 +3507,7 @@ async function checkForUpdate(){
     // גרסה חדשה: לא טוענים מחדש מול העיניים (זה מה שגרם לטעינה כפולה בפתיחה).
     // הקבצים החדשים נשמרים ברקע, והמעבר קורה כשיוצאים מהאפליקציה - בחזרה כבר רואים את החדשה.
     if(v>APP_VERSION && new URLSearchParams(location.search).get("v")!==String(v)){
-      if(!updWanted){ updWanted=v; try{ const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration(); if(reg) reg.update(); fetch("index.html?v="+v).catch(()=>{}); fetch("he-names.js?v="+v).catch(()=>{}); fetch("i18n-en.js?v="+v).catch(()=>{}); }catch(e){} }
+      if(!updWanted){ updWanted=v; try{ const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration(); if(reg) reg.update(); fetch("index.html?v="+v).catch(()=>{}); fetch("he-names.js?v="+v).catch(()=>{}); fetch("i18n-en.js?v="+v).catch(()=>{}); fetch("tmdb-eps.js?v="+v).catch(()=>{}); }catch(e){} }
     }
   }catch(e){}
 }

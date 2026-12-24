@@ -19,4 +19,6 @@ echo "== בדיקות מסכים (עברית/אנגלית, יום/לילה) =="
 python3 tests/qa2.py
 echo "== בדיקות עוזר AI =="
 python3 tests/qa_ai.py
+echo "== בדיקת פרקים TMDB =="
+python3 tests/qa_tmdb.py
 echo "ALL TESTS PASSED"

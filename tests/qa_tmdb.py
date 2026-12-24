@@ -1,0 +1,63 @@
+# בדיקת אזור "פרקים: תמונות ותקצירים" (TMDB) עם נתוני דמה. לא פוגעת ברשימות.
+import json, re, pathlib
+src=open(pathlib.Path(__file__).parent/'qa2.py',encoding='utf-8').read()
+exec(src.split("problems=[]")[0])
+from playwright.sync_api import sync_playwright
+problems=[]
+def chk(c,msg):
+    if not c: problems.append(msg)
+PNG="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='9'><rect width='16' height='9' fill='teal'/></svg>"
+def tmdb(route):
+    u=route.request.url
+    if route.request.method=="OPTIONS": return route.fulfill(status=204,headers=CH)
+    h={**CH,"content-type":"application/json"}
+    if "api_key=BAD" in u: return route.fulfill(status=401,headers=h,body="{}")
+    if "/search/tv" in u: return route.fulfill(headers=h,body=json.dumps({"results":[{"id":777,"name":"Anime 100","first_air_date":"2020-04-01","genre_ids":[16],"origin_country":["JP"],"popularity":80}]}))
+    if re.search(r"/tv/777/season/1",u):
+        he="he-IL" in u
+        eps=[{"episode_number":n,"name":("פרק %d"%n) if he and n==1 else "Ep %d"%n,"overview":("תקציר בעברית 1" if he and n==1 else ("" if n==2 else "Overview of episode %d."%n)),"air_date":"2020-04-%02d"%n,"still_path":"/s%d.jpg"%n,"vote_count":5,"vote_average":7.5} for n in range(1,26)]
+        return route.fulfill(headers=h,body=json.dumps({"episodes":eps}))
+    if re.search(r"/tv/777",u): return route.fulfill(headers=h,body=json.dumps({"id":777,"name":"Anime 100","seasons":[{"season_number":0,"episode_count":2,"air_date":"2019-01-01"},{"season_number":1,"episode_count":25,"air_date":"2020-04-01"},{"season_number":2,"episode_count":12,"air_date":"2021-04-01"}]}))
+    route.fulfill(status=404,headers=h,body="{}")
+with sync_playwright() as p:
+  for lang,scheme in [("he","light"),("en","dark")]:
+    b=p.chromium.launch(executable_path=CHROME); pg=b.new_page(viewport={"width":390,"height":844},color_scheme=scheme); errs=[]
+    pg.on("pageerror",lambda e:errs.append(str(e.stack)[:300]))
+    pg.route("https://graphql.anilist.co/**",al); pg.route("https://mbhfyvhdqlpfmeluurit.supabase.co/**",sb)
+    pg.route("https://api.themoviedb.org/**",tmdb)
+    pg.route("https://image.tmdb.org/**",lambda r:r.fulfill(status=200,headers={**CH,"content-type":"image/svg+xml"},body="<svg xmlns='http://www.w3.org/2000/svg' width='16' height='9'><rect width='16' height='9' fill='teal'/></svg>"))
+    for pat in ["**/version.json*","https://query.wikidata.org/**","https://api.jikan.moe/**","https://fonts.**"]: pg.route(pat,lambda r:r.fulfill(status=404,body=""))
+    pg.route("https://api.mymemory.translated.net/**",lambda r:r.fulfill(status=200,headers={**CH,"content-type":"application/json"},body=json.dumps({"responseData":{"translatedText":"תקציר מתורגם"}})))
+    pg.goto(INDEX_URL); pg.evaluate("s=>localStorage.setItem('animeTracker.v1',s)",json.dumps(seed))
+    pg.evaluate(f"()=>localStorage.setItem('animeTracker.v1.prefs',JSON.stringify({{ui2:1,pinReset1:1,lang:'{lang}',theme:'{scheme}'}}))"); pg.reload(); pg.wait_for_timeout(1200)
+    pg.evaluate("go({tab:'list',detail:100})"); pg.wait_for_timeout(1800)
+    before=pg.evaluate("JSON.stringify(db.items)")  # אחרי הרענון הרגיל של מסך האנימה, לפני כל נגיעה בתוסף
+    chk(pg.locator("#tmHd").count()==1, f"{lang}: section header missing")
+    chk(pg.locator(".tep").count()==0, f"{lang}: episodes should be collapsed by default")
+    pg.click("#tmHd"); pg.wait_for_timeout(500)
+    chk(pg.locator("#tmKey").count()==1, f"{lang}: key prompt missing")
+    pg.fill("#tmKey","BAD"+"x"*30); pg.click("#tmSave"); pg.wait_for_timeout(800)
+    chk(pg.locator("#tmKey").count()==1, f"{lang}: bad key should return to prompt")
+    pg.evaluate("localStorage.removeItem('animeTracker.tmdbKey')")
+    pg.fill("#tmKey","a"*32); pg.click("#tmSave"); pg.wait_for_timeout(1500)
+    n=pg.locator(".tep").count(); chk(n==10, f"{lang}: expected 10 cards, got {n}")
+    chk(pg.locator(".tep .tth i").first.inner_text()=="S1.E1", f"{lang}: badge text")
+    chk(pg.locator(".tov:visible").count()==0, f"{lang}: synopsis should be hidden by default")
+    chk("日本" not in pg.inner_text("#tmx") and "AI" not in pg.inner_text("#tmx"), f"{lang}: unexpected text in section")
+    pg.locator("[data-ov='1']").click(); chk(pg.locator(".tov:visible").count()==1, f"{lang}: show synopsis")
+    chk(pg.locator("[data-ov='2']").count()==0, f"{lang}: ep without overview should have no button")
+    chk(pg.evaluate("document.documentElement.scrollWidth")<=392, f"{lang}: horizontal overflow")
+    pg.click("#tmMore"); pg.wait_for_timeout(300); chk(pg.locator(".tep").count()==20, f"{lang}: show more")
+    pg.click("#tmTr"); pg.wait_for_timeout(1500)
+    chk("תקציר בעברית 1" in pg.inner_text("#tmx") or pg.locator(".tov[dir=rtl]").count()>0, f"{lang}: Hebrew synopsis after translate")
+    pg.click("#tmTr"); pg.wait_for_timeout(300); chk(pg.locator(".tov[dir=rtl]").count()==0, f"{lang}: back to English")
+    after=pg.evaluate("JSON.stringify(db.items)")
+    chk(before==after, f"{lang}: db.items changed!")
+    chk(json.loads(before).keys()==json.loads(after).keys(), f"{lang}: items moved")
+    pg.click("#tmFix"); pg.wait_for_timeout(300); chk(pg.locator("#tmQ").count()==1, f"{lang}: fixer")
+    pg.click("#tmGo"); pg.wait_for_timeout(800); pg.locator("[data-tv='777']").click(); pg.wait_for_timeout(600)
+    chk(pg.locator("[data-sn]").count()==2, f"{lang}: season picker"); pg.locator("[data-sn='2']").click(); pg.wait_for_timeout(300)
+    chk(not errs, f"{lang}: js errors {errs[:2]}")
+    b.close()
+print("PROBLEMS:",problems if problems else "none")
+raise SystemExit(1 if problems else 0)
