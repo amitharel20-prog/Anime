@@ -153,6 +153,12 @@ h3{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute
 .ep label{display:flex;align-items:center;gap:10px;font-weight:600;font-variant-numeric:tabular-nums}
 .ep input[type=checkbox]{width:22px;height:22px;accent-color:var(--s-watch)}
 .ep select{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:4px 6px}
+.contbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 10px}
+.contbar .contgo{flex:1 1 auto;min-width:0}
+.contbar .contmk{width:46px;flex:none;font-size:18px;font-weight:900}
+.contbar .contskip{flex:none}
+.ep.flash{animation:tflash 1.6s ease;border-radius:10px}
+@keyframes tflash{0%,30%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 transparent}}
 span.fill{display:inline-block;vertical-align:middle;font-size:11px;font-weight:800;letter-spacing:.5px;padding:2px 8px;border-radius:999px;background:#f59e0b;color:#fff;line-height:1.4;direction:ltr;margin-inline-start:6px;white-space:nowrap}
 span.fill.mix{background:#fff3d6;color:#b45309}
 :root[data-theme=dark] span.fill.mix{background:rgba(245,158,11,.18);color:#fbbf24}
@@ -580,9 +586,9 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=166"></script>
-<script src="i18n-en.js?v=166"></script>
-<script src="tmdb-eps.js?v=166"></script>
+<script src="he-names.js?v=167"></script>
+<script src="i18n-en.js?v=167"></script>
+<script src="tmdb-eps.js?v=167"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -610,7 +616,7 @@ let db = load();
 setTimeout(()=>{ try{ snapStatuses(); }catch(_){} },0);
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 166;
+const APP_VERSION = 167;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -1661,6 +1667,30 @@ async function fillFxCard(){
   box.querySelectorAll("[data-fxtol]").forEach(sel=>sel.onchange=async()=>{ const r=all.find(x=>x.id===+sel.dataset.fxtol); if(!r) return; r.tol=+sel.value; await fxPut(r); toast(r.tol==40?"עדין: פחות חלקים מהדמות ייעלמו":r.tol==100?"חזק: מסיר יותר רקע":"רגיל"); });
   box.querySelectorAll("[data-fxplay]").forEach(b=>b.onclick=()=>{ const r=all.find(x=>x.id===+b.dataset.fxplay); if(r) playFxVideo(r.ev, "דוגמה", r); });
 }
+
+/* ---------- "המשך מאיפה שעצרת" (משותף לרשימה הרגילה ולכרטיסי TMDB) ---------- */
+const SKIPF_KEY="animeTracker.skipFill";
+function skipFillOn(){ try{ return localStorage.getItem(SKIPF_KEY)==="1"; }catch(_){ return false; } }
+function nextEpOf(it,total,fl){
+  if(!it||!it.eps||!total) return 0;
+  const watched=n=>!!(it.eps[n]&&it.eps[n].w);
+  let any=false; for(const k in it.eps) if(it.eps[k]&&it.eps[k].w){ any=true; break; }
+  if(!any) return 0;
+  const skip=skipFillOn()&&fl&&fl.f&&fl.f.size;
+  for(let n=1;n<=total;n++){ if(watched(n)) continue; if(skip&&fl.f.has(n)) continue; return n; }
+  return 0;
+}
+window.contBarHTML=function(it,total,fl,canMark){
+  const n=nextEpOf(it,total,fl); const hasF=fl&&fl.f&&fl.f.size;
+  if(!n && !hasF) return "";
+  return `<div class="contbar">${n?`<button class="btn primary contgo" data-go="${n}">▶ המשך מפרק ${n}${fl&&fl.f.has(n)?' <span class="fill">FILLER</span>':''}</button>${canMark?`<button class="btn contmk" data-gomk="${n}" aria-label="סמן את פרק ${n} כנצפה">✓</button>`:""}`:`<span class="note">ראית את כל הפרקים 🎉</span>`}
+    ${hasF?`<button class="chip contskip" data-skipf aria-pressed="${skipFillOn()}">⏭ דלג על FILLER</button>`:""}</div>`;
+};
+window.contBarBind=function(root,jump,mark,redraw){
+  const g=root.querySelector("[data-go]"); if(g) g.onclick=()=>jump(+g.dataset.go);
+  const m=root.querySelector("[data-gomk]"); if(m) m.onclick=()=>mark(+m.dataset.gomk);
+  const sk=root.querySelector("[data-skipf]"); if(sk) sk.onclick=()=>{ try{ localStorage.setItem(SKIPF_KEY, skipFillOn()?"0":"1"); }catch(_){} redraw(); toast(skipFillOn()?"הכפתור ידלג על פרקי FILLER":"הכפתור לא ידלג על פילרים"); };
+};
 
 /* ---------- חגיגת "סיימתי!" (כשאנימה עוברת לנצפה) – קונפטי + חותמת, שונה מהזיקוקים של סוף עונה ---------- */
 async function doneCelebrate(title){
@@ -2930,6 +2960,7 @@ function detailHTML(id, m){
         ${wc?`<div class="epbar" aria-hidden="true"><span style="width:${Math.min(100,Math.round(wc/showCount*100))}%"></span></div>`:""}`; })():`<h3>פרקים</h3>`}
     ${showCount&&epsOpen.has(id)?`<div class="eptools"><button class="btn" id="allW">סמן הכל כנצפה</button><button class="btn" id="noneW">נקה סימונים</button></div>
     ${(()=>{ const fl=fillerOf(e); return fl&&(fl.f.size||fl.m.size)?`<p class="note fillnote">בסדרה הזו יש <b>${fl.f.size}</b> פרקי פילר (לא מהמנגה, אפשר לדלג) ו־${fl.m.size} פרקים חצי פילר. הם מסומנים ברשימה.</p>`:""; })()}
+    ${!(typeof tmdbHostOn==="function"&&tmdbHostOn(base,e))?`<div id="contReg">${window.contBarHTML(mineReal,showCount,fillerOf(e),!!(mineReal&&!hidden))}</div>`:""}
     ${(typeof tmdbHostOn==="function"&&tmdbHostOn(base,e))?`<div class="tmx" id="tmx" data-host="1" data-id="${id}" data-cnt="${showCount}"><div id="tmNote"></div><div id="tmBody">`:""}<div class="eps${showCount>60?" many":""}">${(()=>{ const fl=fillerOf(e); return Array.from({length:showCount},(_,i)=>{const n=i+1, ep=(e.eps||{})[n]||{};
       const ftag = fl ? (fl.f.has(n)?'<span class="fill">FILLER</span>':(fl.m.has(n)?'<span class="fill mix">MIXED</span>':"")) : "";
       return `<div class="ep${ftag?(fl.f.has(n)?" isfill":" ismix"):""}"><label><input type="checkbox" id="w${n}" data-ep="${n}" ${ep.w?"checked":""}>פרק ${n}${ftag}</label>
@@ -3007,6 +3038,7 @@ function detailHTML(id, m){
     const y=window.scrollY; detailHTML(id,m); window.scrollTo(0,y);
   };
   view.querySelectorAll("[data-ep]").forEach(c=>c.onchange=()=>epChange(+c.dataset.ep,c.checked));
+  const cr=$("#contReg"); if(cr) window.contBarBind(cr, n=>{ const cb=$("#w"+n), el=cb&&cb.closest(".ep"); if(el){ el.scrollIntoView({behavior:"smooth",block:"center"}); el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); } }, n=>epChange(n,true), ()=>{ const y=window.scrollY; detailHTML(id,m); window.scrollTo(0,y); });
   if(typeof tmdbEpsBind==="function") tmdbEpsBind(id,e,base,(mineReal&&!hidden)?epChange:null);
   const all=$("#allW"); if(all) all.onclick=()=>{ const it=getOrCreate(id,base); for(let n=1;n<=showCount;n++) it.eps[n]={...(it.eps[n]||{}),w:true}; if(!it.status||it.status==="plan"||it.status==="watching") it.status = it.episodes&&showCount>=it.episodes?"done":"watching"; touch(it); detailHTML(id,m); };
   const none=$("#noneW"); if(none) none.onclick=()=>{ const it=getOrCreate(id,base); Object.values(it.eps).forEach(x=>x.w=false); touch(it); detailHTML(id,m); };

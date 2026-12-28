@@ -127,6 +127,8 @@ function css(){
 .tmx .tmt{color:var(--muted);font-size:13px}
 .tmx .tov{margin:2px 0 0;line-height:1.5;font-size:14px;white-space:pre-line}
 .tmx .tact{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.tmx .tep.flash{animation:tflash 1.6s ease}
+@keyframes tflash{0%,30%{box-shadow:0 0 0 3px var(--accent,#3d4db7)}100%{box-shadow:0 0 0 0 transparent}}
 .tmx .tmk{flex:none;width:44px;height:44px;border-radius:50%;border:2px solid var(--muted);background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer;padding:0}
 .tmx .tmk svg{width:24px;height:24px}
 .tmx .tmk.on{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -171,7 +173,8 @@ function draw(id,rec,c){
       </div>`;
   }).join("");
   const more=eps.length>cnt?`<button class="btn" id="tmMore">${T("הצג עוד פרקים","Show more episodes")} (${eps.length-cnt})</button>`:"";
-  const tools=`<div class="tact"><button class="linkbtn" id="tmTr">${heOn[id]?T("הצג באנגלית","Show in English"):T("תרגם לעברית","Translate to Hebrew")}</button><button class="linkbtn" id="tmFix">${T("זו לא הסדרה/העונה הנכונה?","Wrong show/season?")}</button></div>`;
+  // "המשך מאיפה שעצרת": הפרק הראשון שעוד לא סומן (אפשר לדלג על FILLER)
+  const tools=(typeof window.contBarHTML==="function")?window.contBarHTML(mine,eps.length,fl,!!(last[id]&&last[id].mark)):"";
   body.innerHTML=`<div class="tmbody">${tools}${list||`<p class="tnote">${T("לא נמצאו פרקים לעונה הזו.","No episodes found for this season.")}</p>`}${more}<p class="tnote">${E(rec.name||"")} · ${T("עונה","Season")} ${rec.season}</p></div>`;
 }
 function afterKey(id,base){
@@ -252,7 +255,11 @@ function bindBody(id,e,base,rec){
       heOn[id]=true; draw(id,rec,readData().cache[rec.tv+"_"+rec.season]); bindBody(id,e,base,rec);
     }catch(err){ tr.disabled=false; tr.textContent=T("תרגם לעברית","Translate to Hebrew"); if(typeof toast==="function") toast(T("התרגום לא זמין עכשיו","Translation isn't available right now")); }
   };
-  const fx=document.getElementById("tmFix"); if(fx) fx.onclick=()=>fixer(id,e,base);
+  if(typeof window.contBarBind==="function") window.contBarBind(body, n=>{
+    // מוודאים שהפרק מוצג (הרשימה מראה 30 בכל פעם) ואז קופצים אליו
+    if((shown[id]||PAGE)<n){ shown[id]=Math.ceil(n/PAGE)*PAGE; const cc=readData().cache[rec.tv+"_"+rec.season]; draw(id,rec,cc); bindBody(id,e,base,rec); }
+    const el=document.querySelector(`#tmBody .tep[data-n="${n}"]`); if(el){ el.scrollIntoView({behavior:"smooth",block:"center"}); el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash"); }
+  }, n=>{ const mk=last[id]&&last[id].mark; if(mk) mk(n,true); }, ()=>{ const cc=readData().cache[rec.tv+"_"+rec.season]; draw(id,rec,cc); bindBody(id,e,base,rec); });
   const mk=last[id]&&last[id].mark;
   if(mk) body.querySelectorAll("[data-mk]").forEach(b=>b.onclick=()=>{ const n=+b.dataset.mk, on=!b.classList.contains("on"); mk(n,on); });
 }
