@@ -161,7 +161,7 @@ function draw(id,rec,c){
     const h=he&&c.he[x.on]||{};
     const name=h.name||x.name, ov=h.ov||x.ov;
     const img=okImg(x.still)?`<img loading="lazy" alt="" src="${IMG}${x.still}">`:"";
-    const ftag=fl?(fl.f.has(x.n)?' <span class="fill">פילר</span>':(fl.m.has(x.n)?' <span class="fill mix">חצי פילר</span>':'')):'';
+    const ftag=fl?(fl.f.has(x.n)?' <span class="fill">FILLER</span>':(fl.m.has(x.n)?' <span class="fill mix">MIXED</span>':'')):'';
     const w=!!(mine&&mine.eps&&mine.eps[x.n]&&mine.eps[x.n].w);
     const mk=last[id]&&last[id].mark?`<button class="tmk${w?" on":""}" data-mk="${x.n}" aria-pressed="${w}" aria-label="${T("סמן כנצפה","Mark as watched")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>`:"";
     return `<div class="tep" data-n="${x.n}"><div class="trow"><div class="tth">${img}</div>

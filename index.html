@@ -153,8 +153,9 @@ h3{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute
 .ep label{display:flex;align-items:center;gap:10px;font-weight:600;font-variant-numeric:tabular-nums}
 .ep input[type=checkbox]{width:22px;height:22px;accent-color:var(--s-watch)}
 .ep select{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:4px 6px}
-.ep .fill{display:inline-block;font-size:11px;font-weight:800;padding:1px 7px;border-radius:6px;background:#e67e22;color:#fff;line-height:1.5}
-.ep .fill.mix{background:transparent;color:#e67e22;border:1px solid #e67e22}
+span.fill{display:inline-block;vertical-align:middle;font-size:11px;font-weight:800;letter-spacing:.5px;padding:2px 8px;border-radius:999px;background:#f59e0b;color:#fff;line-height:1.4;direction:ltr;margin-inline-start:6px;white-space:nowrap}
+span.fill.mix{background:#fff3d6;color:#b45309}
+:root[data-theme=dark] span.fill.mix{background:rgba(245,158,11,.18);color:#fbbf24}
 .ep.isfill{border-color:#e67e2266}
 .eps.many .ep{content-visibility:auto;contain-intrinsic-size:auto 46px}
 .ep .ttl{color:var(--muted);font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -579,9 +580,9 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=165"></script>
-<script src="i18n-en.js?v=165"></script>
-<script src="tmdb-eps.js?v=165"></script>
+<script src="he-names.js?v=166"></script>
+<script src="i18n-en.js?v=166"></script>
+<script src="tmdb-eps.js?v=166"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -609,7 +610,7 @@ let db = load();
 setTimeout(()=>{ try{ snapStatuses(); }catch(_){} },0);
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 165;
+const APP_VERSION = 166;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -2930,7 +2931,7 @@ function detailHTML(id, m){
     ${showCount&&epsOpen.has(id)?`<div class="eptools"><button class="btn" id="allW">סמן הכל כנצפה</button><button class="btn" id="noneW">נקה סימונים</button></div>
     ${(()=>{ const fl=fillerOf(e); return fl&&(fl.f.size||fl.m.size)?`<p class="note fillnote">בסדרה הזו יש <b>${fl.f.size}</b> פרקי פילר (לא מהמנגה, אפשר לדלג) ו־${fl.m.size} פרקים חצי פילר. הם מסומנים ברשימה.</p>`:""; })()}
     ${(typeof tmdbHostOn==="function"&&tmdbHostOn(base,e))?`<div class="tmx" id="tmx" data-host="1" data-id="${id}" data-cnt="${showCount}"><div id="tmNote"></div><div id="tmBody">`:""}<div class="eps${showCount>60?" many":""}">${(()=>{ const fl=fillerOf(e); return Array.from({length:showCount},(_,i)=>{const n=i+1, ep=(e.eps||{})[n]||{};
-      const ftag = fl ? (fl.f.has(n)?'<span class="fill">פילר</span>':(fl.m.has(n)?'<span class="fill mix">חצי פילר</span>':"")) : "";
+      const ftag = fl ? (fl.f.has(n)?'<span class="fill">FILLER</span>':(fl.m.has(n)?'<span class="fill mix">MIXED</span>':"")) : "";
       return `<div class="ep${ftag?(fl.f.has(n)?" isfill":" ismix"):""}"><label><input type="checkbox" id="w${n}" data-ep="${n}" ${ep.w?"checked":""}>פרק ${n}${ftag}</label>
       <span class="ttl" dir="auto">${esc(cleanEpTitle(epTitles[i]))}${sched[n]?`<small class="epdate ${sched[n]>Date.now()?"future":""}">${sched[n]>Date.now()?"יוצא ב":"שודר ב"}${fmtDay(sched[n])}${sched[n]>Date.now()?` בשעה <bdi dir="ltr">${new Date(sched[n]).toLocaleTimeString(LOC(),{hour:"2-digit",minute:"2-digit"})}</bdi>`:""}</small>`:""}</span></div>`;}).join(""); })()}</div>${(typeof tmdbHostOn==="function"&&tmdbHostOn(base,e))?`</div></div>`:""}`
     :(showCount?"":`<p class="desc">מספר הפרקים עוד לא ידוע ב־AniList.</p>`)}
