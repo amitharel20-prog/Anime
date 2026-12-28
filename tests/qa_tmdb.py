@@ -60,7 +60,12 @@ with sync_playwright() as p:
     chk(not pg.evaluate("!!((db.items[100].eps||{})[3]||{}).w"), f"{lang}: unmark")
     chk(pg.evaluate("document.documentElement.scrollWidth")<=392, f"{lang}: horizontal overflow")
     # אין יותר כפתור תרגום / "לא הסדרה הנכונה"; יש כפתור "המשך מפרק"
-    chk(pg.locator("#tmTr").count()==0 and pg.locator("#tmFix").count()==0, f"{lang}: translate/fixer buttons should be gone")
+    chk(pg.locator("#tmFix").count()==0, f"{lang}: wrong-show button should be gone")
+    before=pg.evaluate("JSON.stringify(db.items)")
+    pg.click("#tmTr"); pg.wait_for_timeout(1500)
+    chk("תקציר בעברית 1" in pg.inner_text("#tmx") or pg.locator(".tov[dir=rtl]").count()>0, f"{lang}: Hebrew synopsis after translate")
+    pg.click("#tmTr"); pg.wait_for_timeout(300); chk(pg.locator(".tov[dir=rtl]").count()==0, f"{lang}: back to English")
+    chk(before==pg.evaluate("JSON.stringify(db.items)"), f"{lang}: db.items changed by translate!")
     chk(pg.locator("#tmx [data-go='3']").count()==1, f"{lang}: continue bar should point at episode 3")
     pg.locator("#tmx [data-go='3']").click(); pg.wait_for_timeout(500)
     chk(pg.locator(".tep[data-n='3'].flash").count()==1, f"{lang}: continue should highlight episode 3")

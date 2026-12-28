@@ -169,12 +169,13 @@ function draw(id,rec,c){
     return `<div class="tep" data-n="${x.n}"><div class="trow"><div class="tth">${img}</div>
       <div class="tinf"><div class="ttl" dir="auto">${x.n}. ${E(name||("Episode "+x.n))}${ftag}</div>
       ${x.air?`<div class="tmt">${E(fmtDate(x.air))}</div>`:""}</div>${mk}</div>
-      ${ov?`<div class="tact"><button class="linkbtn" data-ov="${x.n}">${T("הצג תקציר","Show synopsis")}</button></div><p class="tov" data-ovt="${x.n}" hidden dir="${he?"rtl":"ltr"}" style="text-align:${he?"right":"left"}">${E(ov)}</p>`:""}
+      ${ov?`<div class="tact"><button class="linkbtn" data-ov="${x.n}">${T("הצג תקציר","Show synopsis")}</button></div><p class="tov" data-ovt="${x.n}" data-on="${x.on}" hidden dir="${he&&h.ov?"rtl":"ltr"}" style="text-align:${he&&h.ov?"right":"left"}">${E(ov)}</p>`:""}
       </div>`;
   }).join("");
   const more=eps.length>cnt?`<button class="btn" id="tmMore">${T("הצג עוד פרקים","Show more episodes")} (${eps.length-cnt})</button>`:"";
   // "המשך מאיפה שעצרת": הפרק הראשון שעוד לא סומן (אפשר לדלג על FILLER)
-  const tools=(typeof window.contBarHTML==="function")?window.contBarHTML(mine,eps.length,fl,!!(last[id]&&last[id].mark)):"";
+  const tools=((typeof window.contBarHTML==="function")?window.contBarHTML(mine,eps.length,fl,!!(last[id]&&last[id].mark)):"")
+    +`<div class="tact"><button class="linkbtn" id="tmTr">${heOn[id]?T("הצג באנגלית","Show in English"):T("תרגם לעברית","Translate to Hebrew")}</button></div>`;
   body.innerHTML=`<div class="tmbody">${tools}${list||`<p class="tnote">${T("לא נמצאו פרקים לעונה הזו.","No episodes found for this season.")}</p>`}${more}<p class="tnote">${E(rec.name||"")} · ${T("עונה","Season")} ${rec.season}</p></div>`;
 }
 function afterKey(id,base){
@@ -222,15 +223,33 @@ async function fill(id,e,base,refresh){
     const rt=document.getElementById("tmRetry"); if(rt) rt.onclick=()=>fill(id,e,base,true);
   }
 }
-async function translateMissing(rec,c){
-  // תקצירים שאין להם תרגום עברי ב-TMDB: תרגום אוטומטי חינמי (אותו שירות כמו בשאר האפליקציה)
-  if(typeof mt!=="function") return false;
-  let any=false;
-  for(const x of c.eps){
-    const h=c.he[x.n]||(c.he[x.n]={name:"",ov:""});
-    if(x.ov&&!h.ov){ let t=null; try{ t=await mt(x.ov.slice(0,480),"en|he"); }catch(err){} if(t){ h.ov=t; any=true; } else if(t===null){ break; } }
-  }
-  return any;
+// תרגום מהיר: רק הפרקים שמוצגים כרגע, כמה במקביל, וכל תקציר מתעדכן במקום ברגע שהוא מוכן
+const trBusy={};
+async function translateVisible(id,rec,first){
+  if(typeof mt!=="function") return;
+  const k=rec.tv+"_"+rec.season, d0=readData(), c=d0.cache[k]; if(!c||!c.eps) return;
+  c.he=c.he||{};
+  const off=rec.offset||0, cnt=shown[id]||PAGE;
+  const eps=c.eps.slice(off,rec.offset!=null?off+rec.count:undefined).slice(0,cnt);
+  // קודם הפרק שנפתח (אם יש), ואז לפי הסדר
+  const todo=eps.filter(x=>x.ov&&!(c.he[x.n]&&c.he[x.n].ov)&&!trBusy[k+":"+x.n]);
+  if(first) todo.sort((a,b)=>(a.n===first?-1:b.n===first?1:0));
+  let i=0, dirty=0, failed=0;
+  const save=()=>{ const d=readData(); if(d.cache[k]){ d.cache[k].he=Object.assign(d.cache[k].he||{},c.he); writeData(d); } dirty=0; };
+  const worker=async()=>{
+    while(i<todo.length && failed<3){
+      const x=todo[i++], key=k+":"+x.n; trBusy[key]=1;
+      let t=null; try{ t=await mt(x.ov.slice(0,480),"en|he"); }catch(err){}
+      delete trBusy[key];
+      if(!t){ failed++; continue; }
+      (c.he[x.n]||(c.he[x.n]={name:"",ov:""})).ov=t; dirty++;
+      if(heOn[id]){ const p=document.querySelector(`#tmBody .tov[data-on="${x.n}"]`); if(p){ p.textContent=t; p.dir="rtl"; p.style.textAlign="right"; } }
+      if(dirty>=5) save();
+    }
+  };
+  await Promise.all([worker(),worker(),worker(),worker(),worker()]);
+  if(dirty) save();
+  if(failed>=3 && typeof toast==="function") toast(T("חלק מהתקצירים לא תורגמו כרגע","Some synopses couldn't be translated right now"));
 }
 function partsNote(id,e,base,rec){
   const note=document.getElementById("tmNote"); if(!note||!hostEl()||!rec.guess) return;
@@ -243,18 +262,15 @@ function partsNote(id,e,base,rec){
 function bindBody(id,e,base,rec){
   partsNote(id,e,base,rec);
   const body=document.getElementById("tmBody"); if(!body) return;
-  body.querySelectorAll("[data-ov]").forEach(b=>b.onclick=()=>{ const p=body.querySelector(`[data-ovt="${b.dataset.ov}"]`); if(!p) return; p.hidden=!p.hidden; b.textContent=p.hidden?T("הצג תקציר","Show synopsis"):T("הסתר תקציר","Hide synopsis"); });
-  const mo=document.getElementById("tmMore"); if(mo) mo.onclick=()=>{ shown[id]=(shown[id]||PAGE)+PAGE; const cc=readData().cache[rec.tv+"_"+rec.season]; draw(id,rec,cc); bindBody(id,e,base,rec); };
+  body.querySelectorAll("[data-ov]").forEach(b=>b.onclick=()=>{ const p=body.querySelector(`[data-ovt="${b.dataset.ov}"]`); if(!p) return; p.hidden=!p.hidden; if(!p.hidden&&heOn[id]&&p.dir!=="rtl") translateVisible(id,rec,+p.dataset.on); b.textContent=p.hidden?T("הצג תקציר","Show synopsis"):T("הסתר תקציר","Hide synopsis"); });
+  const mo=document.getElementById("tmMore"); if(mo) mo.onclick=()=>{ shown[id]=(shown[id]||PAGE)+PAGE; const cc=readData().cache[rec.tv+"_"+rec.season]; draw(id,rec,cc); bindBody(id,e,base,rec); if(heOn[id]) translateVisible(id,rec); };
   const tr=document.getElementById("tmTr"); if(tr) tr.onclick=async()=>{
     if(heOn[id]){ heOn[id]=false; const cc=readData().cache[rec.tv+"_"+rec.season]; draw(id,rec,cc); bindBody(id,e,base,rec); return; }
     tr.textContent=T("מתרגם…","Translating…"); tr.disabled=true;
-    try{
-      let cc=await loadHe(rec); if(!cc) cc=readData().cache[rec.tv+"_"+rec.season];
-      await translateMissing(rec,cc);
-      const d=readData(); if(d.cache[rec.tv+"_"+rec.season]) d.cache[rec.tv+"_"+rec.season].he=cc.he; writeData(d);
-      heOn[id]=true; draw(id,rec,readData().cache[rec.tv+"_"+rec.season]); bindBody(id,e,base,rec);
-    }catch(err){ tr.disabled=false; tr.textContent=T("תרגם לעברית","Translate to Hebrew"); if(typeof toast==="function") toast(T("התרגום לא זמין עכשיו","Translation isn't available right now")); }
-  };
+    try{ await loadHe(rec); }catch(err){}   // בקשה אחת: מה שכבר מתורגם ב-TMDB
+    heOn[id]=true; draw(id,rec,readData().cache[rec.tv+"_"+rec.season]); bindBody(id,e,base,rec);
+    translateVisible(id,rec);
+  };;
   if(typeof window.contBarBind==="function") window.contBarBind(body, n=>{
     // מוודאים שהפרק מוצג (הרשימה מראה 30 בכל פעם) ואז קופצים אליו
     if((shown[id]||PAGE)<n){ shown[id]=Math.ceil(n/PAGE)*PAGE; const cc=readData().cache[rec.tv+"_"+rec.season]; draw(id,rec,cc); bindBody(id,e,base,rec); }
