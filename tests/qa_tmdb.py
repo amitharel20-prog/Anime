@@ -58,17 +58,16 @@ with sync_playwright() as p:
     chk(pg.locator(".tmk.on").count()==3 and pg.locator(".tep").count()==25, f"{lang}: buttons updated, cards kept")
     pg.locator("[data-mk='3']").click(); pg.wait_for_timeout(500)
     chk(not pg.evaluate("!!((db.items[100].eps||{})[3]||{}).w"), f"{lang}: unmark")
-    before=pg.evaluate("JSON.stringify(db.items)")
     chk(pg.evaluate("document.documentElement.scrollWidth")<=392, f"{lang}: horizontal overflow")
-    pg.click("#tmTr"); pg.wait_for_timeout(1500)
-    chk("תקציר בעברית 1" in pg.inner_text("#tmx") or pg.locator(".tov[dir=rtl]").count()>0, f"{lang}: Hebrew synopsis after translate")
-    pg.click("#tmTr"); pg.wait_for_timeout(300); chk(pg.locator(".tov[dir=rtl]").count()==0, f"{lang}: back to English")
-    after=pg.evaluate("JSON.stringify(db.items)")
-    chk(before==after, f"{lang}: db.items changed by translate/more!")
-    chk(json.loads(before).keys()==json.loads(after).keys(), f"{lang}: items moved")
-    pg.click("#tmFix"); pg.wait_for_timeout(300); chk(pg.locator("#tmQ").count()==1, f"{lang}: fixer")
-    pg.click("#tmGo"); pg.wait_for_timeout(800); pg.locator("[data-tv='777']").click(); pg.wait_for_timeout(600)
-    chk(pg.locator("[data-sn]").count()==2, f"{lang}: season picker"); pg.locator("[data-sn='2']").click(); pg.wait_for_timeout(300)
+    # אין יותר כפתור תרגום / "לא הסדרה הנכונה"; יש כפתור "המשך מפרק"
+    chk(pg.locator("#tmTr").count()==0 and pg.locator("#tmFix").count()==0, f"{lang}: translate/fixer buttons should be gone")
+    chk(pg.locator("#tmx [data-go='3']").count()==1, f"{lang}: continue bar should point at episode 3")
+    pg.locator("#tmx [data-go='3']").click(); pg.wait_for_timeout(500)
+    chk(pg.locator(".tep[data-n='3'].flash").count()==1, f"{lang}: continue should highlight episode 3")
+    pg.locator("#tmx [data-gomk='3']").click(); pg.wait_for_timeout(600)
+    chk(pg.evaluate("!!((db.items[100].eps||{})[3]||{}).w"), f"{lang}: quick ✓ marks episode 3")
+    chk(pg.locator("#tmx [data-go='4']").count()==1, f"{lang}: continue bar moves to episode 4")
+    pg.locator("[data-mk='3']").click(); pg.wait_for_timeout(500)
     # החלטה מיידית בלי הבהוב: עם מיפוי שמור, הכרטיסים (או הרשימה הרגילה במקרה אי-התאמה) מופיעים מיד
     sync=pg.evaluate("""()=>{ const d=JSON.parse(localStorage.getItem('animeTracker.eps.v1')); const out={};
       d.map[100]={tv:777,season:1,count:25,name:'x'}; localStorage.setItem('animeTracker.eps.v1',JSON.stringify(d));
