@@ -586,9 +586,9 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=168"></script>
-<script src="i18n-en.js?v=168"></script>
-<script src="tmdb-eps.js?v=168"></script>
+<script src="he-names.js?v=169"></script>
+<script src="i18n-en.js?v=169"></script>
+<script src="tmdb-eps.js?v=169"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -616,7 +616,7 @@ let db = load();
 setTimeout(()=>{ try{ snapStatuses(); }catch(_){} },0);
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 168;
+const APP_VERSION = 169;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -1668,6 +1668,32 @@ async function fillFxCard(){
   box.querySelectorAll("[data-fxplay]").forEach(b=>b.onclick=()=>{ const r=all.find(x=>x.id===+b.dataset.fxplay); if(r) playFxVideo(r.ev, "דוגמה", r); });
 }
 
+/* ---------- תרגום תקציר בתוך האפליקציה (במקום לפתוח את Google Translate) ---------- */
+const trInCache={};
+async function mtLong(text){
+  // השירות מקבל עד ~500 תווים בכל פעם: מפצלים לפי משפטים ומתרגמים כמה חלקים במקביל
+  const parts=[]; let cur="";
+  for(const sn of text.replace(/\s+/g," ").match(/[^.!?]+[.!?]*\s*/g)||[text]){
+    if((cur+sn).length>450 && cur){ parts.push(cur); cur=""; }
+    cur+=sn; while(cur.length>450){ parts.push(cur.slice(0,450)); cur=cur.slice(450); }
+  }
+  if(cur.trim()) parts.push(cur);
+  const out=await Promise.all(parts.map(x=>mt(x.trim(),"en|he").catch(()=>null)));
+  return out.some(t=>!t) ? null : out.join(" ");
+}
+document.addEventListener("click", async ev=>{
+  const b=ev.target.closest&&ev.target.closest("[data-trin]"); if(!b) return;
+  const el=document.getElementById(b.dataset.trin); if(!el) return;
+  if(el.dataset.trOn==="1"){ el.innerHTML=el.dataset.orig; el.dir="ltr"; el.style.textAlign="left"; el.dataset.trOn="0"; b.textContent="תרגם לעברית"; return; }
+  const src=el.innerText.trim(); if(!src) return;
+  el.dataset.orig=el.dataset.orig||el.innerHTML;
+  let t=trInCache[src];
+  if(!t){ b.textContent="מתרגם…"; b.disabled=true; try{ t=await mtLong(src); }catch(_){} b.disabled=false; }
+  if(!t){ b.textContent="תרגם לעברית"; toast("התרגום לא זמין כרגע, נסה שוב מאוחר יותר"); return; }
+  trInCache[src]=t;
+  el.textContent=t; el.dir="rtl"; el.style.textAlign="right"; el.dataset.trOn="1"; b.textContent="הצג באנגלית";
+});
+
 /* ---------- "המשך מאיפה שעצרת" (משותף לרשימה הרגילה ולכרטיסי TMDB) ---------- */
 const SKIPF_KEY="animeTracker.skipFill";
 function skipFillOn(){ try{ return localStorage.getItem(SKIPF_KEY)==="1"; }catch(_){ return false; } }
@@ -2717,7 +2743,7 @@ function paintChar(c, v){
     ${facts.length?`<h3>${uiEn()?"Details":"פרטים"}</h3><div class="chfacts nofx">${facts.map(f=>`<div class="k">${esc(charLabel(f.k))}</div><div class="v" dir="auto">${f.sp?`<span class="spoil" role="button" tabindex="0">${charMd(f.val)}</span>`:charMd(f.val)}${f.note?`<small>${esc(f.note)}</small>`:""}</div>`).join("")}</div>
       ${facts.some(f=>f.sp)||/class="spoil"/.test(charMd(facts.map(f=>f.val).join(" ")))?`<p class="chnote">${uiEn()?"Dark boxes are spoilers. Tap to reveal.":"ריבועים כהים הם ספוילרים. לוחצים כדי לחשוף."}</p>`:""}`:`<p class="note">${uiEn()?"No details are listed for this character.":"אין פרטים רשומים על הדמות הזו."}</p>`}
     ${gallery.length>1?`<h3>${uiEn()?"More pictures":"תמונות נוספות"}</h3><div class="chgal">${gallery.map((u,i)=>`<button type="button" data-gi="${i}"><img src="${esc(u)}" alt="" loading="lazy" decoding="async"${c.adult?' class="adultimg"':""}></button>`).join("")}</div>`:""}
-    ${bio?`<h3>${uiEn()?"About":"על הדמות (באנגלית)"}</h3><p class="desc clamp" id="chDesc" dir="ltr" style="text-align:left;white-space:pre-line">${charMd(bio)}</p><div class="desctools"><button class="linkbtn" id="chMore">${uiEn()?"Show more":"הצג עוד"}</button>${uiEn()?"":`<a class="linkbtn" href="https://translate.google.com/?sl=en&tl=iw&op=translate&text=${encodeURIComponent(bio.replace(/~!|!~/g,"").slice(0,4500))}" target="_blank" rel="noopener">תרגם לעברית ←</a>`}</div>`:""}
+    ${bio?`<h3>${uiEn()?"About":"על הדמות (באנגלית)"}</h3><p class="desc clamp" id="chDesc" dir="ltr" style="text-align:left;white-space:pre-line">${charMd(bio)}</p><div class="desctools"><button class="linkbtn" id="chMore">${uiEn()?"Show more":"הצג עוד"}</button>${uiEn()?"":`<button class="linkbtn" data-trin="chDesc">תרגם לעברית</button>`}</div>`:""}
     ${vas.length?`<h3>${uiEn()?"Voice actors":"מדובבים"}</h3><div class="chva">${vas.map(p=>`<button type="button" class="vabtn" data-staff="${p.id}">${p.image&&p.image.medium?`<img src="${esc(p.image.medium)}" alt="" loading="lazy" decoding="async">`:`<span class="ph" style="width:46px;height:46px;border-radius:50%"></span>`}<span><b dir="auto">${esc(p.name.full||p.name.native||"")}</b><small>${/Japanese/.test(p.lang)?(uiEn()?"Japanese":"יפנית"):(uiEn()?"English":"אנגלית")}${p.name.native&&p.name.native!==p.name.full?` · <span lang="ja">${esc(p.name.native)}</span>`:""}</small></span><span class="vago" aria-hidden="true">‹</span></button>`).join("")}</div>`:""}
     ${appears.length?`<h3>${uiEn()?"Appears in":"מופיע/ה ב־"}</h3><div class="rel">${appears.map(e=>`<button data-rid="${e.node.id}"><img src="${esc(e.node.coverImage&&(e.node.coverImage.large||e.node.coverImage.medium)||"")}" alt="" loading="lazy" decoding="async"${e.node.isAdult?' class="adultimg"':""}><em>${(ROLE_HE[e.characterRole]||["",""])[uiEn()?1:0]}${e.node.seasonYear?" · "+e.node.seasonYear:""}</em><span>${tn({id:e.node.id,title:e.node.title})}</span></button>`).join("")}</div>`:""}
     ${v.loadingMal?`<p class="note">${uiEn()?"Loading more details and pictures from MyAnimeList…":"טוען עוד פרטים ותמונות מ־MyAnimeList…"}</p>`:""}
@@ -2792,7 +2818,7 @@ function paintStaff(sf, v){
         ${a.favourites?`<span class="chfav">❤ ${a.favourites.toLocaleString(LOC())} ${en?"fans on AniList":"אוהבים ב־AniList"}</span>`:""}
         ${roles.length?`<span class="chfav" style="display:block">🎙️ ${en?`${roles.length}${v.more?"+":""} characters`:`${roles.length}${v.more?"+":""} דמויות`}</span>`:""}</div></div>
     ${facts.length?`<h3>${en?"Details":"פרטים"}</h3><div class="chfacts nofx">${facts.map(f=>`<div class="k">${esc(f.k)}</div><div class="v" dir="auto">${charMd(f.val)}</div>`).join("")}</div>`:""}
-    ${bio?`<h3>${en?"About":"עליו/ה (באנגלית)"}</h3><p class="desc clamp" id="sfDesc" dir="ltr" style="text-align:left;white-space:pre-line">${charMd(bio)}</p><div class="desctools"><button class="linkbtn" id="sfMore">${en?"Show more":"הצג עוד"}</button>${en?"":`<a class="linkbtn" href="https://translate.google.com/?sl=en&tl=iw&op=translate&text=${encodeURIComponent(bio.replace(/~!|!~/g,"").slice(0,4500))}" target="_blank" rel="noopener">תרגם לעברית ←</a>`}</div>`:""}
+    ${bio?`<h3>${en?"About":"עליו/ה (באנגלית)"}</h3><p class="desc clamp" id="sfDesc" dir="ltr" style="text-align:left;white-space:pre-line">${charMd(bio)}</p><div class="desctools"><button class="linkbtn" id="sfMore">${en?"Show more":"הצג עוד"}</button>${en?"":`<button class="linkbtn" data-trin="sfDesc">תרגם לעברית</button>`}</div>`:""}
     ${roles.length?`<h3>${en?"Characters voiced":"דמויות שדיבב/ה"} <small class="railsub">${en?"most popular first":"מהמוכרות ביותר"}</small></h3>
       <div class="sfgrid nofx">${roles.map((r,i)=>{ const mine=db.items[r.m.id] && db.items[r.m.id].status && !isHidden(db.items[r.m.id]);
         return `<button type="button" class="sfc" data-ri="${i}"><span class="sfimg"><img src="${esc((r.c.image&&(r.c.image.large||r.c.image.medium))||"")}" alt="" loading="lazy" decoding="async"${r.m.isAdult?' class="adultimg"':""}>${mine?`<span class="sfmine" title="${en?"In your list":"ברשימה שלך"}">✓</span>`:""}</span>
@@ -2944,7 +2970,7 @@ function detailHTML(id, m){
       <div class="scmore" hidden>${e.score?`<button class="linkbtn" id="scClear">נקה ציון</button>`:`<p class="note">גוררים את הפס כדי לדרג. אפשר גם ציון עם נקודה, למשל 8.3</p>`}</div>
     </div>`}
 
-    ${desc?`<h3>תקציר (באנגלית)</h3><p class="desc clamp" id="desc" dir="ltr" style="text-align:left">${esc(desc).replace(/\n+/g,"<br>")}</p><div class="desctools"><button class="linkbtn" id="more">הצג עוד</button><a class="linkbtn" href="https://translate.google.com/?sl=en&tl=iw&op=translate&text=${encodeURIComponent(desc.slice(0,4500))}" target="_blank" rel="noopener">תרגם לעברית ←</a></div>`:""}
+    ${desc?`<h3>תקציר (באנגלית)</h3><p class="desc clamp" id="desc" dir="ltr" style="text-align:left">${esc(desc).replace(/\n+/g,"<br>")}</p><div class="desctools"><button class="linkbtn" id="more">הצג עוד</button><button class="linkbtn" data-trin="desc">תרגם לעברית</button></div>`:""}
 
     ${chars.length?`<h3>דמויות עיקריות</h3><div class="chars">${chars.map(c=>`<div class="chr"><button type="button" data-char="${c.node.id}" data-ck="${esc(charKey(c.node.name.full||""))}" aria-label="${esc(c.node.name.full||"")}"><img data-ck="${esc(charKey(c.node.name.full||""))}" src="${esc((c.node.image&&(c.node.image.large||c.node.image.medium))||"")}" alt="" loading="lazy" decoding="async"${base&&base.isAdult?' class="adultimg"':""}><b class="cname" dir="auto">${esc(c.node.name.full||c.node.name.native||"")}</b>${c.va?`<small class="cva" dir="auto">🎙️ ${esc(c.va)}</small>`:""}</button></div>`).join("")}</div>`:""}
 
