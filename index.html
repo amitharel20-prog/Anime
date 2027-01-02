@@ -586,9 +586,9 @@ button,a,.chip,select,input{touch-action:manipulation}
 <div class="toast" id="toast" hidden role="status"></div>
 <div class="sheet" id="sheet" hidden></div>
 
-<script src="he-names.js?v=169"></script>
-<script src="i18n-en.js?v=169"></script>
-<script src="tmdb-eps.js?v=169"></script>
+<script src="he-names.js?v=170"></script>
+<script src="i18n-en.js?v=170"></script>
+<script src="tmdb-eps.js?v=170"></script>
 <script>
 "use strict";
 /* ---------- נתונים ---------- */
@@ -616,7 +616,7 @@ let db = load();
 setTimeout(()=>{ try{ snapStatuses(); }catch(_){} },0);
 if(!db.meta) db.meta={};
 if(!db.meta.deleted) db.meta.deleted={};
-const APP_VERSION = 169;
+const APP_VERSION = 170;
 // חד־פעמי: אנימות ב"נצפה" או "בצפייה" בלי אף פרק שסומן עוברות ל"בהמתנה"
 if(!db.meta.zeroToHold2){
   for(const e of Object.values(db.items)){
@@ -1693,6 +1693,40 @@ document.addEventListener("click", async ev=>{
   trInCache[src]=t;
   el.textContent=t; el.dir="rtl"; el.style.textAlign="right"; el.dataset.trOn="1"; b.textContent="הצג באנגלית";
 });
+
+/* ---------- חיבור ל-ChatGPT (MCP לקריאה בלבד) ---------- */
+const MCP_KEY=KEY+".mcpLink";
+async function fillMcpCard(){
+  const box=$("#mcpBox"); if(!box) return;
+  const c=syncCfg();
+  if(!c){ box.innerHTML=`<p class="note">צריך קודם להפעיל סנכרון (בכרטיס הסנכרון למעלה).</p>`; return; }
+  let st=null; try{ st=await rpc(c,"mcp_token_status",{p_code:c.code}); }catch(e){}
+  let link=""; try{ link=localStorage.getItem(MCP_KEY)||""; }catch(_){}
+  if(!(st&&st.active)) link="";
+  const fmt=d=>d?new Date(d).toLocaleString("he-IL",{day:"numeric",month:"numeric",year:"numeric",hour:"2-digit",minute:"2-digit"}):"עוד לא";
+  box.innerHTML = st&&st.active ? `
+    <p class="note">✅ הקישור פעיל · נוצר ${fmt(st.created)} · שימוש אחרון: ${fmt(st.last_used)}</p>
+    ${link?`<input id="mcpUrl" readonly dir="ltr" value="${esc(link)}" style="width:100%;font-size:12px"><div class="actions" style="margin-top:8px"><button class="btn primary" id="mcpCopy">📋 העתק קישור</button></div>`:`<p class="note">הקישור נוצר בטלפון אחר. אם צריך אותו כאן, צור קישור חדש (הקודם יבוטל).</p>`}
+    <div class="actions" style="margin-top:8px"><button class="btn" id="mcpNew">צור קישור חדש</button><button class="btn" id="mcpOff">בטל קישור</button></div>`
+  : `<div class="actions"><button class="btn primary" id="mcpNew">צור קישור</button></div>`;
+  box.insertAdjacentHTML("beforeend",`<details style="margin-top:10px"><summary>איך מחברים ב-ChatGPT?</summary><ol class="note" style="padding-inline-start:18px;margin:6px 0">
+    <li>פותחים את chatgpt.com בדפדפן.</li><li>Plugins ← ‎+‎ ← Add custom MCP server (או Settings ← Connectors ← Advanced ← Developer mode).</li>
+    <li>שם: "האנימות שלי", מדביקים את הקישור, ובוחרים No authentication.</li><li>בשיחה מפעילים את החיבור מתפריט הכלים ושואלים.</li></ol></details>`);
+  const nb=$("#mcpNew"); if(nb) nb.onclick=async()=>{
+    if(st&&st.active && !confirm("ליצור קישור חדש? הקישור הקודם יפסיק לעבוד ב-ChatGPT.")) return;
+    nb.disabled=true;
+    try{ const t=await rpc(c,"mcp_token_create",{p_code:c.code}); const url=SB_URL.replace(/\/+$/,"")+"/functions/v1/anime-mcp/"+t;
+      try{ localStorage.setItem(MCP_KEY,url); }catch(_){} toast("הקישור נוצר 🔗"); }
+    catch(e){ toast("לא הצלחתי ליצור קישור: "+e.message); }
+    fillMcpCard();
+  };
+  const ob=$("#mcpOff"); if(ob) ob.onclick=async()=>{
+    if(!confirm("לבטל את הקישור? ChatGPT לא יוכל יותר לקרוא את הרשימה עד שתיצור קישור חדש.")) return;
+    try{ await rpc(c,"mcp_token_revoke",{p_code:c.code}); try{ localStorage.removeItem(MCP_KEY); }catch(_){} toast("הקישור בוטל"); }catch(e){ toast("שגיאה: "+e.message); }
+    fillMcpCard();
+  };
+  const cb=$("#mcpCopy"); if(cb) cb.onclick=async()=>{ const v=$("#mcpUrl").value; try{ await navigator.clipboard.writeText(v); toast("הקישור הועתק"); }catch(_){ $("#mcpUrl").select(); document.execCommand&&document.execCommand("copy"); toast("הקישור הועתק"); } };
+}
 
 /* ---------- "המשך מאיפה שעצרת" (משותף לרשימה הרגילה ולכרטיסי TMDB) ---------- */
 const SKIPF_KEY="animeTracker.skipFill";
@@ -3098,6 +3132,7 @@ function renderSettings(){
     <div class="card"><h2>${uiEn()?"Phone storage":"זיכרון בטלפון"}</h2><div id="memBox"><p class="note">${uiEn()?"Calculating…":"מחשב…"}</p></div></div>
     ${notifCardHTML().replace('style="margin-top:16px"','')}
     <div class="card" id="fxCard"><h2>🎉 חגיגות וסרטונים</h2><p class="note">אפשר להוסיף סרטונים משלך שיתנגנו במקום האנימציה. האפליקציה מסירה את הרקע ומשאירה רק את הדמות על המסך – הכי טוב עם סרטון על רקע אחיד (מסך ירוק, לבן או שחור). אם חלקים מהדמות נעלמים, בחר "עדין"; אם נשאר רקע, בחר "חזק". אם הוספת כמה, נבחר אחד באקראי. הסרטונים נשמרים רק בטלפון הזה.</p><div id="fxBox"><p class="note">טוען…</p></div></div>
+    <div class="card" id="mcpCard"><h2>🔗 חיבור ל-ChatGPT</h2><p class="note">קישור לקריאה בלבד: ChatGPT יוכל לקרוא את הרשימה, הציונים, הכוכבים, הפרקים שראית והסטטיסטיקות – אבל לא לשנות כלום. העמודה הנעולה, קוד הסנכרון והמפתחות לא נחשפים. הקישור נפרד מקוד הסנכרון ואפשר לבטל אותו בכל רגע.</p><div id="mcpBox"><p class="note">טוען…</p></div></div>
     <div class="card"><h2>גיבוי</h2><p>שומר קובץ עם כל ${n} האנימות, הסטטוסים והציונים. שמור אותו בדרייב או שלח לעצמך. גיבוי אחרון: ${lb}.</p>
       <div class="actions"><button class="btn primary" id="bk">הורד קובץ גיבוי</button></div></div>
     <div class="card"><h2>שחזור</h2><p>טוען קובץ גיבוי. אנימות שכבר ברשימה יתעדכנו לפי הקובץ, ושאר הרשימה נשארת.</p>
@@ -3128,7 +3163,7 @@ function renderSettings(){
   fillMemory();
   view.querySelectorAll("[data-th]").forEach(b=>b.onclick=()=>{ setTheme(b.dataset.th); view.querySelectorAll("[data-th]").forEach(x=>x.setAttribute("aria-pressed", x.dataset.th===prefs.theme)); });
   view.querySelectorAll("[data-lg]").forEach(b=>b.onclick=()=>setLang(b.dataset.lg));
-  fillFxCard();
+  fillFxCard(); fillMcpCard();
   const akd=$("#aiKeyDel"); if(akd) akd.onclick=async()=>{ try{ await aiSaveKey(""); toast("המפתח הוסר"); renderSettings(); }catch(e){ toast(e.message); } };
   if(aiHasKey===null && syncCfg()) aiCheckKey().then(()=>{ if(current.tab==="settings" && !overlay()) renderSettings(); });
   view.querySelectorAll("[data-hn]").forEach(b=>b.onclick=()=>{ const v=b.dataset.hn==="1"; if(!!prefs.heNames===v) return; prefs.heNames=v; savePrefs(); applyHeNames(); renderSettings(); toast(v?"שמות האנימות יופיעו בעברית":"שמות האנימות יופיעו באנגלית"); });
